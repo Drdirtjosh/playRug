@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v46-github-stable";
+const CACHE_NAME = "playrug-pwa-v47-hub-stable";
 const CORE_ASSETS = [
   "./",
   "./index.html",

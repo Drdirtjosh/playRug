@@ -8854,6 +8854,7 @@
       }
 
       function stepIntoNurseryReadingRoom() {
+        try { window.dispatchEvent(new CustomEvent("hub:playrug_touch", { detail: { gameId: "first_readers", propId: "first_readers" } })); } catch (_e) {}
         const m = computeRugMetrics(stageW, stageH);
         const sp = getSideLibraryPortal(stageW, stageH, m.isPortrait, state.rugWorld);
         sideBookcaseJiggleUntil = performance.now() + 480;
@@ -27402,6 +27403,7 @@
       function openGameById(gameId) {
         const gm = ALL_GAMES_BY_ID[gameId];
         if (!gm) return;
+        try { window.dispatchEvent(new CustomEvent("hub:playrug_touch", { detail: { gameId: gameId, propId: gm.propId || gm.catId || "" } })); } catch (_e) {}
         Sensors.onClapCallback = null;
         resetActiveDrag();
         releaseEffectRig();
@@ -30309,5 +30311,37 @@
       };
     })();
   </script>
+
+<script src="https://launch.cryptobotman.workers.dev/beacon.js" data-app="playrug" defer></script>
+<script>
+(function () {
+  var HUB = "https://launch.cryptobotman.workers.dev";
+  function mapPlayRugProp(gameId, propId) {
+    var g = (gameId || "").toLowerCase();
+    var p = (propId || "").toLowerCase();
+    if (g === "first_readers" || p.indexOf("book") !== -1) return "first_readers";
+    if (p.indexOf("rocket") !== -1 || g.indexOf("rocket") !== -1 || p === "t_stomp") return "rocket";
+    if (p.indexOf("sand") !== -1 || g.indexOf("sand") !== -1) return "sand_tray";
+    if (p.indexOf("paint") !== -1 || g.indexOf("scribble") !== -1 || g.indexOf("color") !== -1) return "paint_sponge";
+    if (p.indexOf("moon") !== -1 || g.indexOf("moon") !== -1 || g.indexOf("star") !== -1) return "moon_telescope";
+    if (p.indexOf("soup") !== -1 || g.indexOf("mirror") !== -1 || g.indexOf("tooth") !== -1 || g.indexOf("feeling") !== -1) return "feelings_mirror";
+    if (p.indexOf("pond") !== -1 || g.indexOf("pond") !== -1 || g.indexOf("skip") !== -1 || g.indexOf("frog") !== -1) return "pond_skip";
+    if (p.indexOf("block") !== -1 || g.indexOf("seesaw") !== -1 || g.indexOf("gear") !== -1 || p === "t_balance") return "seesaw_blocks";
+    return p || g || "rug_prop";
+  }
+  window.addEventListener("hub:playrug_touch", function (ev) {
+    try {
+      var d = (ev && ev.detail) || {};
+      var key = mapPlayRugProp(d.gameId, d.propId);
+      var body = JSON.stringify({ app: "playrug", type: "touch", prop: key, href: location.pathname + location.search });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(HUB + "/api/pulse", new Blob([body], { type: "application/json" }));
+      } else {
+        fetch(HUB + "/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: body, keepalive: true }).catch(function () {});
+      }
+    } catch (_e) {}
+  });
+})();
+</script>
 </body>
 </html>
