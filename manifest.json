@@ -1,0 +1,27 @@
+{
+  "name": "playRug",
+  "short_name": "playRug",
+  "description": "playRug \u2014 74 Tactile Playroom, Nature, Movement & Moon Games + 60 Illustrated First Reader Books & My Art Book with Orbie!",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#2b1606",
+  "theme_color": "#4a290d",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
