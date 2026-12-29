@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v51-v32-reading-room";
+const CACHE_NAME = "playrug-pwa-v52-v33-tactile-polish";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

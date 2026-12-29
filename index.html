@@ -10,7 +10,7 @@
   <link rel="canonical" href="https://playrug.alongwithyou.app/" />
   <meta name="apple-mobile-web-app-title" content="playRug" />
   <meta property="og:title" content="playRug — Hands-On Playroom, Nature, Movement &amp; 120 First Readers" />
-  <meta property="og:description" content="74 tactile games, 120 illustrated First Reader &amp; Step-2 phonics books, and My Art Book with Orbie at playrug.alongwithyou.app." />
+  <meta property="og:description" content="72 tactile games, 120 illustrated First Reader &amp; Step-2 phonics books, and My Art Book with Orbie at playrug.alongwithyou.app." />
   <meta property="og:image" content="https://playrug.alongwithyou.app/icon-512.png" />
   <meta property="og:url" content="https://playrug.alongwithyou.app/" />
   <meta property="og:type" content="website" />
@@ -5149,6 +5149,10 @@
         if (sharedAC && sharedAC.state === "suspended") {
           try { sharedAC.resume(); } catch (_e3) {}
         }
+        window.__playRugSharedAC = sharedAC;
+        if (window.PlayRugFoxPhonics && typeof window.PlayRugFoxPhonics.unlock === "function") {
+          try { window.PlayRugFoxPhonics.unlock(); } catch (_fpu) {}
+        }
         if (!iosUnlocked) {
           iosUnlocked = true;
           try {
@@ -5319,6 +5323,217 @@
         });
       }
 
+      // Rich Multi-Layered Ocean Surf & Foamy Shoreline Wash Audio + Graphics!
+      function playOceanWaveWashSound() {
+        if (!state.soundOn) return;
+        try { if (navigator.vibrate) navigator.vibrate([4, 24, 5, 32, 3]); } catch (_wv) {}
+        withAC(function (ac, out) {
+          const t0 = ac.currentTime;
+          const dur = 1.75;
+          const len = Math.floor(ac.sampleRate * dur);
+          const buf = ac.createBuffer(1, len, ac.sampleRate);
+          const d = buf.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < len; i++) {
+            const u = i / len;
+            const w = Math.random() * 2 - 1;
+            b0 = 0.995 * b0 + w * 0.045;
+            b1 = 0.975 * b1 + w * 0.065;
+            b2 = 0.910 * b2 + w * 0.090;
+            const swell = Math.sin(Math.pow(u, 0.72) * Math.PI);
+            const fizz = (u > 0.28 && u < 0.85) ? (w * 0.28 * Math.sin(((u - 0.28) / 0.57) * Math.PI)) : 0;
+            d[i] = clamp((b0 + b1 + b2) * 1.65 * swell + fizz, -0.96, 0.96);
+          }
+
+          // 1. Deep Rolling Ocean Swell Body
+          const src1 = ac.createBufferSource();
+          src1.buffer = buf;
+          const lp = ac.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(210, t0);
+          lp.frequency.exponentialRampToValueAtTime(1280, t0 + 0.68);
+          lp.frequency.exponentialRampToValueAtTime(240, t0 + dur);
+          lp.Q.value = 0.85;
+          const g1 = ac.createGain();
+          g1.gain.setValueAtTime(0.01, t0);
+          g1.gain.linearRampToValueAtTime(0.42, t0 + 0.58);
+          g1.gain.exponentialRampToValueAtTime(0.008, t0 + dur);
+          src1.connect(lp); lp.connect(g1); g1.connect(out);
+          disconnectNodesOnEnd(src1, [src1, lp, g1]);
+          src1.start(t0);
+
+          // 2. Sparkling Seafoam Hiss Crest
+          const src2 = ac.createBufferSource();
+          src2.buffer = buf;
+          const bp = ac.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(1650, t0 + 0.15);
+          bp.frequency.exponentialRampToValueAtTime(2850, t0 + 0.75);
+          bp.frequency.exponentialRampToValueAtTime(1100, t0 + dur);
+          bp.Q.value = 0.75;
+          const g2 = ac.createGain();
+          g2.gain.setValueAtTime(0.001, t0);
+          g2.gain.linearRampToValueAtTime(0.20, t0 + 0.72);
+          g2.gain.exponentialRampToValueAtTime(0.004, t0 + dur);
+          src2.connect(bp); bp.connect(g2); g2.connect(out);
+          disconnectNodesOnEnd(src2, [src2, bp, g2]);
+          src2.start(t0);
+
+          // 3. Gentle Bubbling Tide Trickles as Wave Recedes
+          [0.64, 0.82, 0.98, 1.16, 1.32].forEach(function (dtB, bi) {
+            const o = ac.createOscillator(), gb = ac.createGain();
+            o.type = "sine";
+            const fStart = 520 + (bi % 3) * 140;
+            o.frequency.setValueAtTime(fStart, t0 + dtB);
+            o.frequency.exponentialRampToValueAtTime(fStart * 1.65, t0 + dtB + 0.075);
+            gb.gain.setValueAtTime(0.045, t0 + dtB);
+            gb.gain.exponentialRampToValueAtTime(0.001, t0 + dtB + 0.085);
+            o.connect(gb); gb.connect(out);
+            o.start(t0 + dtB); o.stop(t0 + dtB + 0.09);
+          });
+        });
+      }
+
+      function drawOceanWaveMedallion(ctx, cx, cy, r, now) {
+        const bob = Math.sin((now || 0) * 0.004) * 1.6;
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
+        ctx.beginPath(); ctx.arc(cx + 2, cy + 4, r + 2, 0, Math.PI * 2); ctx.fill();
+
+        const bg = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+        bg.addColorStop(0, "#bae6fd");
+        bg.addColorStop(0.45, "#0ea5e9");
+        bg.addColorStop(1, "#0369a1");
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = "#fffbeb";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        // Clip inside medallion & paint curling turquoise wave + foamy white crest!
+        ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.clip();
+
+        const wg = ctx.createLinearGradient(cx - r, cy - r * 0.4, cx + r, cy + r);
+        wg.addColorStop(0, "#0284c7");
+        wg.addColorStop(0.55, "#06b6d4");
+        wg.addColorStop(1, "#0f766e");
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(cx - r - 4, cy + r + 4);
+        ctx.lineTo(cx - r - 4, cy + 2 + bob);
+        ctx.bezierCurveTo(cx - r * 0.45, cy - r * 0.72 + bob, cx + r * 0.35, cy - r * 0.68 + bob, cx + r * 0.48, cy - r * 0.10 + bob);
+        ctx.quadraticCurveTo(cx + r * 0.14, cy - r * 0.26 + bob, cx + 2, cy + 4 + bob);
+        ctx.quadraticCurveTo(cx + r * 0.55, cy + 8 + bob, cx + r + 4, cy - 2 + bob);
+        ctx.lineTo(cx + r + 4, cy + r + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Curling White Seafoam Crest & Spray Pearls
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.75, cy + 3 + bob);
+        ctx.bezierCurveTo(cx - r * 0.32, cy - r * 0.62 + bob, cx + r * 0.36, cy - r * 0.58 + bob, cx + r * 0.46, cy - r * 0.10 + bob);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        [[-0.12, -0.46, 3.2], [0.22, -0.48, 3.6], [0.46, -0.30, 2.8], [0.62, -0.10, 2.2], [-0.42, -0.22, 2.5]].forEach(function (p) {
+          ctx.beginPath();
+          ctx.arc(cx + p[0] * r, cy + p[1] * r + bob, p[2], 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      function renderAwesomeOceanWaveWash(ctx, box, waveU, now) {
+        if (waveU < 0) return;
+        const u = clamp(waveU, 0, 1);
+        // Rushes smoothly down across the sand (u: 0..0.52), crests, and recedes smoothly back (u: 0.52..1.0)!
+        const rush = u <= 0.52
+          ? Math.sin((u / 0.52) * Math.PI * 0.5)
+          : Math.cos(((u - 0.52) / 0.48) * Math.PI * 0.5);
+        const wy = lerp(box.y - 36, box.y + box.h + 38, rush);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(box.x, box.y, box.w, box.h);
+        ctx.clip();
+
+        // 1. Damp Golden-Umber Wet-Sand Sheen Left Behind as Wave Recedes!
+        if (u > 0.42) {
+          const wetAlpha = clamp(Math.sin(((1 - u) / 0.58) * Math.PI * 0.5) * 0.30, 0, 0.30);
+          ctx.fillStyle = "rgba(120, 74, 26, " + wetAlpha.toFixed(3) + ")";
+          ctx.fillRect(box.x, box.y, box.w, box.h);
+        }
+
+        // 2. Translucent Deep-Ocean -> Turquoise -> Seafoam Body with Sinuous Scalloped Crest
+        const buildCrestPath = function (yOffset, ampScale, phaseShift) {
+          ctx.beginPath();
+          ctx.moveTo(box.x - 24, box.y - 24);
+          ctx.lineTo(box.x + box.w + 24, box.y - 24);
+          const steps = 22;
+          for (let s = steps; s >= 0; s--) {
+            const sx = box.x - 24 + (s / steps) * (box.w + 48);
+            const w1 = Math.sin(sx * 0.032 + now * 0.007 + phaseShift) * 11 * ampScale;
+            const w2 = Math.cos(sx * 0.074 - now * 0.009 + phaseShift) * 5.5 * ampScale;
+            ctx.lineTo(sx, wy + yOffset + w1 + w2);
+          }
+          ctx.closePath();
+        };
+
+        // Trailing wet foam lace shadow
+        buildCrestPath(10, 1.05, 0.4);
+        ctx.fillStyle = "rgba(12, 74, 110, 0.18)";
+        ctx.fill();
+
+        // Main emerald-turquoise surf sheet
+        buildCrestPath(0, 1.0, 0);
+        const wg = ctx.createLinearGradient(0, box.y - 20, 0, Math.max(box.y + 16, wy + 18));
+        wg.addColorStop(0, "rgba(3, 105, 161, 0.56)");
+        wg.addColorStop(0.48, "rgba(6, 182, 212, 0.62)");
+        wg.addColorStop(0.82, "rgba(125, 211, 252, 0.78)");
+        wg.addColorStop(0.95, "rgba(240, 249, 255, 0.95)");
+        wg.addColorStop(1, "#ffffff");
+        ctx.fillStyle = wg;
+        ctx.fill();
+
+        //Thick curling white seafoam lip along the leading edge
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+        ctx.lineWidth = 8.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (let s = 0; s <= 24; s++) {
+          const sx = box.x - 16 + (s / 24) * (box.w + 32);
+          const cy = wy + Math.sin(sx * 0.032 + now * 0.007) * 11 + Math.cos(sx * 0.074 - now * 0.009) * 5.5;
+          if (s === 0) ctx.moveTo(sx, cy);
+          else ctx.lineTo(sx, cy);
+        }
+        ctx.stroke();
+
+        // Secondary lacy ribbon & sparkling seafoam bubbles inside the surf
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        for (let s = 0; s <= 20; s++) {
+          const sx = box.x - 12 + (s / 20) * (box.w + 24);
+          const cy = wy - 26 + Math.sin(sx * 0.045 - now * 0.006 + 1.3) * 9;
+          if (s === 0) ctx.moveTo(sx, cy);
+          else ctx.lineTo(sx, cy);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        for (let bIdx = 0; bIdx < 18; bIdx++) {
+          const bx = box.x + ((bIdx * 53 + Math.sin(now * 0.002 + bIdx) * 18) % Math.max(40, box.w));
+          const by = wy - 6 - ((bIdx * 19) % 44) + Math.sin(now * 0.008 + bIdx) * 5;
+          if (by > box.y - 8 && by < wy + 8) {
+            const br = 2.2 + (bIdx % 4) * 1.3;
+            ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
       function playSeussHornFanfare() {
         [0, 2, 4, 5, 7, 9].forEach(function (n, i) {
           playMarimba(n, i * 0.085, 0.32);
@@ -5426,42 +5641,44 @@
           const now = performance.now();
           this.sandCarryPx += d * (1 + dep * 0.32 + (scrapingTreasure ? 0.45 : 0));
 
+          let firedGrainPulse = false;
           if (this.sandCarryPx >= this.nextGrainPx) {
             this.sandCarryPx = 0;
-            // Irregular grain spacing (11..21 px) feels gritty & rough rather than synthetic smooth buzz
-            this.nextGrainPx = 11 + Math.random() * 10;
+            // Fine irregular silica-grain spacing (8..15 px) feels like real dry sand grains under the finger!
+            this.nextGrainPx = 8 + Math.random() * 7;
+            firedGrainPulse = true;
             this.fireIosTapticTick();
-            if (now - this.lastVibAt > 19) {
+            if (now - this.lastVibAt > 34) {
               this.lastVibAt = now;
               try {
                 if (navigator.vibrate) {
                   if (scrapingTreasure) {
-                    navigator.vibrate([9, 8, 13]);
+                    navigator.vibrate([6, 8, 9]);
                   } else {
-                    const g1 = Math.round(4 + dep * 5 + Math.random() * 4);
-                    const g2 = Math.round(5 + dep * 6 + Math.random() * 5);
-                    navigator.vibrate([g1, 6, g2]);
+                    // Very slight 2..4ms micro-grain tick so the phone feels delicately grainy like real sand!
+                    navigator.vibrate(Math.max(2, Math.min(4, Math.round(2 + dep * 2))));
                   }
                 }
               } catch (_v) {}
             }
           }
 
-          const speedNorm = clamp(d / 15, 0.16, 1.0);
+          const speedNorm = clamp(d / 16, 0.12, 1.0);
           const self = this;
           withAC(function (ac, out) {
             self.ensureNodes(ac, out);
             const t = ac.currentTime;
-            // Deeper sand sounds & feels heavier, damper, and crunchier
-            const bodyFreq = clamp(1280 - dep * 460 + speedNorm * 620 + (Math.random() - 0.5) * 180, 520, 2200);
-            const gritFreq = clamp(2150 - dep * 380 + speedNorm * 780 + (scrapingTreasure ? 420 : 0), 1400, 3400);
-            self.noiseFilter.frequency.setTargetAtTime(bodyFreq, t, 0.014);
-            self.gritFilter.frequency.setTargetAtTime(gritFreq, t, 0.012);
-            self.sub1.frequency.setTargetAtTime(50 + dep * 14, t, 0.016);
-            self.sub2.frequency.setTargetAtTime(76 + dep * 18, t, 0.016);
-            self.subGain.gain.setTargetAtTime(0.055 + dep * 0.055 + speedNorm * 0.095, t, 0.012);
-            self.noiseGain.gain.setTargetAtTime(0.062 + dep * 0.045 + speedNorm * 0.125, t, 0.012);
-            self.gritGain.gain.setTargetAtTime(0.036 + speedNorm * 0.085 + (scrapingTreasure ? 0.055 : 0), t, 0.010);
+            // 136-168 Hz couples into iPhone chassis glass for a very slight physical sand-grain micro-vibration!
+            const bodyFreq = clamp(1420 - dep * 380 + speedNorm * 560 + (Math.random() - 0.5) * 170, 620, 2350);
+            const gritFreq = clamp(2350 - dep * 320 + speedNorm * 760 + (scrapingTreasure ? 420 : 0), 1550, 3500);
+            self.noiseFilter.frequency.setTargetAtTime(bodyFreq, t, 0.012);
+            self.gritFilter.frequency.setTargetAtTime(gritFreq, t, 0.010);
+            self.sub1.frequency.setTargetAtTime(136 + dep * 14 + (Math.random() - 0.5) * 8, t, 0.010);
+            self.sub2.frequency.setTargetAtTime(164 + dep * 16 + (Math.random() - 0.5) * 10, t, 0.010);
+            const grainBump = firedGrainPulse ? (0.032 + speedNorm * 0.038) : 0;
+            self.subGain.gain.setTargetAtTime(0.024 + dep * 0.024 + speedNorm * 0.042 + grainBump, t, 0.008);
+            self.noiseGain.gain.setTargetAtTime(0.042 + dep * 0.035 + speedNorm * 0.088, t, 0.011);
+            self.gritGain.gain.setTargetAtTime(0.028 + speedNorm * 0.068 + (scrapingTreasure ? 0.050 : 0), t, 0.009);
 
             clearTimeout(self.stopTimer);
             self.stopTimer = setTimeout(function () {
@@ -6471,7 +6688,8 @@
             if (!window.indexedDB) return resolve(null);
             try { window.indexedDB.deleteDatabase("playrug_orbie_tts_v10"); } catch (_d) {}
             try { window.indexedDB.deleteDatabase("playrug_orbie_tts_v13"); } catch (_d2) {}
-            const req = window.indexedDB.open("playrug_orbie_tts_v14", 1);
+            try { window.indexedDB.deleteDatabase("playrug_orbie_tts_v14"); } catch (_d3) {}
+            const req = window.indexedDB.open("playrug_orbie_tts_v15", 1);
             req.onupgradeneeded = function () {
               try { req.result.createObjectStore("clips"); } catch (_e) {}
             };
@@ -6512,8 +6730,8 @@
 
       function normalizeOrbiePronunciation(txt) {
         return String(txt || "")
-          .replace(/\bOrbie's\b/gi, "Or-bee's")
-          .replace(/\bOrbie\b/gi, "Or-bee");
+          .replace(/\bOr[\s\-\.]+bee's\b/gi, "Orbie's")
+          .replace(/\bOr[\s\-\.]+bee\b/gi, "Orbie");
       }
 
       function showOrbieSubtitle(_displayTxt, _holdMs) {
@@ -7102,6 +7320,7 @@
         if (isGrand) {
           playSeussHornFanfare();
           spawnConfettiBurst(52, true);
+          if (wo.skipSpeech) return;
           if (wo.preserveSpeechOnGrand && customPraise) {
             speakOrbie(customPraise + " Five bright stars!");
           } else {
@@ -7111,6 +7330,7 @@
           playMarimba(4, 0, 0.28);
           playMarimba(7, 0.11, 0.30);
           spawnConfettiBurst(14, false);
+          if (wo.skipSpeech) return;
           const cheers = ["Woohoo!", "You got it!", "Awesome job!", "Look at you go!", "Yay, star!"];
           speakOrbie(customPraise || cheers[state.totalStars % cheers.length]);
         }
@@ -7581,7 +7801,7 @@
           let rawGum;
           try {
             rawGum = navigator.mediaDevices.getUserMedia({
-              audio: true,
+              audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
               video: { facingMode: { ideal: "user" } }
             });
           } catch (_gSyncErr) {
@@ -7842,7 +8062,11 @@
 
         stopOrbieSpeech();
         try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (_as0) {}
-        const gumPromise = navigator.mediaDevices.getUserMedia({ audio: true });
+        const gumPromise = navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        }).catch(function () {
+          return navigator.mediaDevices.getUserMedia({ audio: true });
+        });
 
         Sensors.micPendingPromise = (async function () {
           try {
@@ -8016,32 +8240,32 @@
         const targetMicVol = gatedVoiceRms > 0 ? clamp(Math.pow(clamp(gatedVoiceRms / 0.055, 0, 1.3), 0.82), 0, 1.25) : 0;
         Sensors.micVolume = lerp(Sensors.micVolume, targetMicVol, targetMicVol > Sensors.micVolume ? 0.42 : 0.28);
 
-        // Pursed-lip & belly-breath airflow spans low diaphragm rumble + mid whoosh turbulence + high air hiss
-        const windShape = lowWind * 0.95 + midVoice * 0.55 + highHiss * 1.15;
-        if (Sensors.roomAirFloor === undefined || Sensors.roomAirFloor > 0.065) Sensors.roomAirFloor = 0.0095;
+        // Pursed-lip & gentle child breath spans low air turbulence + mid whoosh + high-frequency breath hiss!
+        const windShape = lowWind * 1.05 + midVoice * 0.60 + highHiss * 1.45;
+        if (Sensors.roomAirFloor === undefined || Sensors.roomAirFloor > 0.055) Sensors.roomAirFloor = 0.0065;
         if (windShape < Sensors.roomAirFloor) {
-          Sensors.roomAirFloor = lerp(Sensors.roomAirFloor, windShape, 0.25);
-        } else if (rawRms < Sensors.ambientRmsFloor + 0.003 && windShape < Sensors.roomAirFloor + 0.025) {
-          Sensors.roomAirFloor = Math.min(0.065, lerp(Sensors.roomAirFloor, windShape, 0.012));
+          Sensors.roomAirFloor = lerp(Sensors.roomAirFloor, windShape, 0.28);
+        } else if (rawRms < Sensors.ambientRmsFloor + 0.0012 && windShape < Sensors.roomAirFloor + 0.010) {
+          Sensors.roomAirFloor = Math.min(0.048, lerp(Sensors.roomAirFloor, windShape, 0.008));
         }
 
-        // Only reject clear narrow-band pitched vowel speech when low rumble & high breath hiss are nearly absent
+        // Only reject clear narrow-band pitched speech when breath hiss & low wind turbulence are nearly absent
         const isNarrowPitchedTalk =
-          (maxMidNorm > 0.48 && midVoice > (lowWind + highHiss) * 2.45 && highHiss < 0.014 && rawRms < 0.038);
-        const rmsOverBreathGate = Math.max(0, rawRms - Sensors.ambientRmsFloor - 0.0034);
-        const windOverGate = Math.max(0, windShape - Sensors.roomAirFloor - 0.014);
-        const rmsBlow = rmsOverBreathGate > 0 ? Math.pow(clamp(rmsOverBreathGate / 0.029, 0, 1.32), 0.76) : 0;
-        const fftBlow = windOverGate > 0 ? Math.pow(clamp(windOverGate / 0.104, 0, 1.32), 0.80) : 0;
-        const rawBlowDrive = (recentTouch || firedClapThisFrame || isNarrowPitchedTalk)
+          (maxMidNorm > 0.56 && midVoice > (lowWind + highHiss) * 2.85 && highHiss < 0.010 && rawRms < 0.032);
+        const rmsOverBreathGate = Math.max(0, rawRms - Sensors.ambientRmsFloor - 0.0010);
+        const windOverGate = Math.max(0, windShape - Sensors.roomAirFloor - 0.0048);
+        const rmsBlow = rmsOverBreathGate > 0 ? Math.pow(clamp(rmsOverBreathGate / 0.024, 0, 1.30), 0.72) : 0;
+        const fftBlow = windOverGate > 0 ? Math.pow(clamp(windOverGate / 0.072, 0, 1.30), 0.74) : 0;
+        const rawBlowDrive = (firedClapThisFrame || isNarrowPitchedTalk)
           ? 0
-          : Math.max(rmsBlow, (rmsOverBreathGate > 0.0012 ? fftBlow * 0.93 : 0));
+          : Math.max(rmsBlow, (rmsOverBreathGate > 0.00035 || highHiss > 0.012 ? fftBlow : 0));
         const targetBlow = clamp(rawBlowDrive, 0, 1.15);
-        if (targetBlow > 0.12) {
+        if (targetBlow > 0.05) {
           Sensors._sustainedBlowFrames = Math.min(30, (Sensors._sustainedBlowFrames || 0) + 1);
         } else {
           Sensors._sustainedBlowFrames = Math.max(0, (Sensors._sustainedBlowFrames || 0) - 1);
         }
-        Sensors.blowLevel = lerp(Sensors.blowLevel, targetBlow, targetBlow > Sensors.blowLevel ? 0.48 : 0.26);
+        Sensors.blowLevel = lerp(Sensors.blowLevel, targetBlow, targetBlow > Sensors.blowLevel ? 0.52 : 0.28);
 
         // Autocorrelation Vocal Pitch Estimate (105Hz .. 660Hz) ONLY when Echo-Cave Crystals is open!
         if (state.activeGameId === "echo_crystals" && !selfSpeaking && rawRms > 0.015 && (Sensors.micAC || sharedAC) && tBuf) {
@@ -8508,10 +8732,8 @@
           title: "Garden Plants, Mud & Rain",
           icon: "\uD83C\uDF31",
           games: [
-            { id: "seed_crank",  icon: "\uD83C\uDF3B",       title: "Garden Hose & 4-Plant Pots", sensor: "none", outdoor: true, prompt: "Drag me on the garden hose over each thirsty flower pot, then turn the brass water crank to grow four garden plants!" },
-            { id: "rain_worms",  icon: "\uD83C\uDF27\uFE0F", title: "Raindrop Fingers & Worms",   sensor: "none", outdoor: true, prompt: "Tap your fingers like raindrops on garden soil to wake up friendly earthworms and wildflowers!" },
-            { id: "rain_stick",  icon: "\uD83C\uDF08",       title: "Meadow Water-Cycle Stick",   sensor: "gyro", outdoor: true, prompt: "Tip the bamboo rain-stick to transform Puddle-Orbie into a Fluffy Cloud-Orbie, Raindrops, and a Meadow Rainbow!" },
-            { id: "mud_kitchen", icon: "\uD83C\uDF38",       title: "Mud-Pie & Flower Petals",    sensor: "none", outdoor: true, prompt: "Swirl squishy garden mud in the mossy stump, then press wildflowers and shells all around your pie!" }
+            { id: "seed_crank",  icon: "\uD83C\uDF3B",       title: "Garden Hose & Harvest Basket", sensor: "none", outdoor: true, prompt: "Water each pot with the crank, then pick your grown flowers and veggies into the garden basket and water again!" },
+            { id: "rain_worms",  icon: "\uD83C\uDF27\uFE0F", title: "Raindrop Fingers & Worms",     sensor: "none", outdoor: true, prompt: "Tap your fingers like raindrops on garden soil to wake up friendly earthworms and wildflowers!" }
           ]
         },
         {
@@ -8532,7 +8754,7 @@
           title: "Meadow Rocks & Sticks",
           icon: "\uD83E\uDEA8",
           games: [
-            { id: "sticks_and_rocks", icon: "\uD83E\uDEB5", title: "Counting Sticks & Stones",   sensor: "none", outdoor: true, prompt: "Gather sticks and smooth rocks onto the clover grass, garden soil, and golden sand!" },
+            { id: "sticks_and_rocks", icon: "\uD83E\uDEB5", title: "Counting Sticks & Stones",   sensor: "none", outdoor: true, prompt: "Build anything you imagine with sticks and smooth rocks—your design stays right where you leave it!" },
             { id: "stone_cairn",      icon: "\uD83E\uDEA8", title: "Stack Five River Rocks",     sensor: "none", outdoor: true, prompt: "Stack five smooth river rocks from biggest to smallest!" },
             { id: "dragon_ninja",     icon: "\uD83D\uDC09", title: "River Stepping-Stone Trail", sensor: "none", outdoor: true, prompt: "Hop carefully across every river rock to the treasure chest without waking the sleeping dragon!" }
           ]
@@ -15642,66 +15864,248 @@
           );
           ctx.restore();
 
-          // Warm Hand-Carved Oval Wooden Bathroom Mirror Framing a Friendly Smiling Face!
-          const mirRx = Math.min(144, b.w * 0.43), mirRy = Math.min(126, b.h * 0.38);
+          // Warm Hand-Carved Koa Bathroom Mirror Framing a Storybook-Illustrated Smiling Child!
+          const mirRx = Math.min(152, b.w * 0.44), mirRy = Math.min(136, b.h * 0.40);
           ctx.save();
-          ctx.fillStyle = "rgba(42, 20, 6, 0.22)";
-          ctx.beginPath(); ctx.ellipse(mx + 3, my + 6, mirRx + 11, mirRy + 11, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(42, 20, 6, 0.24)";
+          ctx.beginPath(); ctx.ellipse(mx + 4, my + 8, mirRx + 13, mirRy + 13, 0, 0, Math.PI * 2); ctx.fill();
           const wg = ctx.createLinearGradient(mx - mirRx, my - mirRy, mx + mirRx, my + mirRy);
-          wg.addColorStop(0, "#d99b52"); wg.addColorStop(0.5, "#9c5e25"); wg.addColorStop(1, "#5c3310");
+          wg.addColorStop(0, "#e2a762"); wg.addColorStop(0.45, "#a9682a"); wg.addColorStop(1, "#5c3310");
           ctx.fillStyle = wg; ctx.strokeStyle = "#3b1d06"; ctx.lineWidth = 3.5;
-          ctx.beginPath(); ctx.ellipse(mx, my, mirRx + 10, mirRy + 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(mx, my, mirRx + 11, mirRy + 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          // Subtle inner brass mirror bezel
+          ctx.strokeStyle = "rgba(254, 243, 199, 0.48)"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(mx, my, mirRx + 3, mirRy + 3, 0, 0, Math.PI * 2); ctx.stroke();
 
           ctx.beginPath(); ctx.ellipse(mx, my, mirRx, mirRy, 0, 0, Math.PI * 2); ctx.clip();
-          // Warm rosy cheek face reflection inside mirror
-          const fg = ctx.createRadialGradient(mx, my - 20, 18, mx, my, mirRx * 1.1);
-          fg.addColorStop(0, "#fde8d7"); fg.addColorStop(0.75, "#f6cfb2"); fg.addColorStop(1, "#e5b28f");
-          ctx.fillStyle = fg; ctx.fillRect(mx - mirRx, my - mirRy, mirRx * 2, mirRy * 2);
 
-          // Friendly smiling eyes & rosy cheeks at top of mirror reflection
-          ctx.fillStyle = "rgba(244, 114, 182, 0.28)";
-          ctx.beginPath(); ctx.ellipse(mx - 96, my - 22, 24, 15, 0, 0, Math.PI * 2); ctx.ellipse(mx + 96, my - 22, 24, 15, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = "#3b2314"; ctx.lineWidth = 4.2; ctx.lineCap = "round";
-          ctx.beginPath(); ctx.arc(mx - 54, my - 72, 15, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
-          ctx.beginPath(); ctx.arc(mx + 54, my - 72, 15, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
-          // Cute little button nose
-          ctx.strokeStyle = "rgba(138, 84, 52, 0.55)"; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(mx, my - 56, 8, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+          // Soft sunlit bathroom reflection backdrop + warm sculpted child head & chin
+          const bgRef = ctx.createLinearGradient(mx, my - mirRy, mx, my + mirRy);
+          bgRef.addColorStop(0, "#e0f2fe"); bgRef.addColorStop(1, "#fef3c7");
+          ctx.fillStyle = bgRef; ctx.fillRect(mx - mirRx, my - mirRy, mirRx * 2, mirRy * 2);
 
-          // Warm Friendly Wide Smile Opening & Soft Gums
-          ctx.fillStyle = "#7f1d1d";
+          // Soft wavy chestnut hair framing forehead & temples
+          ctx.fillStyle = "#6b3e1e";
+          ctx.beginPath(); ctx.ellipse(mx, my - 10, mirRx * 0.96, mirRy * 0.98, 0, 0, Math.PI * 2); ctx.fill();
+
+          // Sculpted rosy-peach storybook face & chin
+          const fg = ctx.createRadialGradient(mx, my - 26, 16, mx, my + 8, mirRx * 0.98);
+          fg.addColorStop(0, "#fff1e6"); fg.addColorStop(0.65, "#fbd6bc"); fg.addColorStop(1, "#eab693");
+          ctx.fillStyle = fg;
+          ctx.beginPath(); ctx.ellipse(mx, my + 6, mirRx * 0.89, mirRy * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+
+          // Forehead hair swoops at top of mirror
+          const hg = ctx.createLinearGradient(mx, my - mirRy, mx, my - mirRy + 46);
+          hg.addColorStop(0, "#582f0e"); hg.addColorStop(1, "#7f4f24");
+          ctx.fillStyle = hg;
           ctx.beginPath();
-          ctx.moveTo(mx - 104, my - 8);
-          ctx.quadraticCurveTo(mx, my - 48, mx + 104, my - 8);
-          ctx.quadraticCurveTo(mx, my + 68, mx - 104, my - 8);
+          ctx.moveTo(mx - mirRx, my - mirRy);
+          ctx.lineTo(mx + mirRx, my - mirRy);
+          ctx.lineTo(mx + mirRx, my - 88);
+          ctx.quadraticCurveTo(mx + 56, my - 110, mx + 6, my - 96);
+          ctx.quadraticCurveTo(mx - 58, my - 114, mx - mirRx, my - 84);
           ctx.closePath();
           ctx.fill();
 
-          // Soft Pink Gumline Arches
-          ctx.fillStyle = "#fb7185";
-          ctx.beginPath(); ctx.ellipse(mx, my - 28, 92, 16, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.ellipse(mx, my + 28, 88, 16, 0, 0, Math.PI * 2); ctx.fill();
+          // Soft warm peach-rose blush & dimple creases
+          [-102, 102].forEach(function (cxOff) {
+            const cg = ctx.createRadialGradient(mx + cxOff, my - 22, 2, mx + cxOff, my - 22, 28);
+            cg.addColorStop(0, "rgba(244, 114, 182, 0.34)");
+            cg.addColorStop(1, "rgba(244, 114, 182, 0)");
+            ctx.fillStyle = cg;
+            ctx.beginPath(); ctx.arc(mx + cxOff, my - 22, 28, 0, Math.PI * 2); ctx.fill();
+          });
 
-          // 5 Upper & 5 Lower Natural Rounded Ivory-White Smiling Teeth (Creating Natural Crevices at +/-57, +/-19, 0!)
-          const upperXs = [-76, -38, 0, 38, 76];
-          upperXs.forEach(function (ox, ti) {
-            const tx = mx + ox, ty = my - 16;
-            ctx.fillStyle = cleanProg > 0.85 ? "#ffffff" : "#fffdf7";
-            ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2;
-            roundRect(ctx, tx - 17.5, ty - 16, 35, 30, 8); ctx.fill(); ctx.stroke();
-            if (cleanProg > 0.88 && ti % 2 === 1) {
-              const tw = 0.6 + 0.4 * Math.abs(Math.sin(now * 0.008 + ti));
-              ctx.fillStyle = "#38bdf8";
-              drawStarShape(ctx, tx + 5, ty - 3, 7 * tw, 2.4 * tw, 4); ctx.fill();
+          // Expressive sparkling storybook eyes (periodic natural blink + happy squint on clean!)
+          const blinkCycle = (now * 0.001) % 4.4;
+          const isBlinking = blinkCycle > 4.24;
+          [-50, 50].forEach(function (exOff, ei) {
+            const ex = mx + exOff, ey = my - 74;
+            // Warm eyebrow
+            ctx.strokeStyle = "#582f0e"; ctx.lineWidth = 3.2; ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(ex - 15, ey - 15 + (ei === 0 ? 2 : -1));
+            ctx.quadraticCurveTo(ex, ey - 21, ex + 15, ey - 14 + (ei === 0 ? -1 : 2));
+            ctx.stroke();
+
+            if (isBlinking || cleanProg > 0.96) {
+              ctx.strokeStyle = "#3b1d06"; ctx.lineWidth = 3.8;
+              ctx.beginPath(); ctx.arc(ex, ey + 2, 13, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+            } else {
+              ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#4a2511"; ctx.lineWidth = 2.4;
+              ctx.beginPath(); ctx.ellipse(ex, ey, 14, 11.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              const ig = ctx.createRadialGradient(ex - 2, ey - 2, 1, ex, ey, 8);
+              ig.addColorStop(0, "#78350f"); ig.addColorStop(1, "#291505");
+              ctx.fillStyle = ig;
+              ctx.beginPath(); ctx.arc(ex, ey + 0.5, 7.2, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = "#ffffff";
+              ctx.beginPath(); ctx.arc(ex - 2.6, ey - 2.6, 2.7, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); ctx.arc(ex + 2.4, ey + 2.2, 1.2, 0, Math.PI * 2); ctx.fill();
             }
           });
-          const lowerXs = [-76, -38, 0, 38, 76];
-          lowerXs.forEach(function (ox, ti) {
-            const tx = mx + ox, ty = my + 17;
-            ctx.fillStyle = cleanProg > 0.85 ? "#ffffff" : "#fffdf7";
-            ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2;
-            roundRect(ctx, tx - 17.5, ty - 14, 35, 28, 8); ctx.fill(); ctx.stroke();
+
+          // Sculpted little button nose with soft highlight
+          ctx.fillStyle = "rgba(217, 138, 102, 0.34)";
+          ctx.beginPath(); ctx.ellipse(mx, my - 52, 11, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.52)";
+          ctx.beginPath(); ctx.ellipse(mx - 2, my - 54, 4.5, 2.6, -0.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(148, 82, 50, 0.62)"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.arc(mx, my - 50, 8.5, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+
+          // Smooth Natural Smiling Mouth Path Helper ("D"-smile with gentle rounded corners & Cupid's bow)
+          const traceInnerMouthPath = function () {
+            ctx.beginPath();
+            ctx.moveTo(mx - 98, my - 12);
+            // Upper lip curve with subtle natural arch
+            ctx.bezierCurveTo(mx - 58, my - 40, mx - 18, my - 38, mx, my - 35);
+            ctx.bezierCurveTo(mx + 18, my - 38, mx + 58, my - 40, mx + 98, my - 12);
+            // Rounded smile corner right -> plush lower smile curve -> rounded corner left
+            ctx.bezierCurveTo(mx + 104, my - 6, mx + 94, my + 48, mx, my + 50);
+            ctx.bezierCurveTo(mx - 94, my + 48, mx - 104, my - 6, mx - 98, my - 12);
+            ctx.closePath();
+          };
+
+          // 1. Soft Outer Plush Lips Cushion (Warm Storybook Coral-Rose, NEVER harsh neon magenta!)
+          ctx.save();
+          const lipGrad = ctx.createLinearGradient(mx, my - 44, mx, my + 60);
+          lipGrad.addColorStop(0, "#e57373");
+          lipGrad.addColorStop(0.45, "#d95b66");
+          lipGrad.addColorStop(1, "#e06d75");
+          ctx.fillStyle = lipGrad;
+          ctx.beginPath();
+          ctx.moveTo(mx - 107, my - 13);
+          ctx.bezierCurveTo(mx - 64, my - 46, mx - 22, my - 48, mx, my - 42);
+          ctx.bezierCurveTo(mx + 22, my - 48, mx + 64, my - 46, mx + 107, my - 13);
+          ctx.bezierCurveTo(mx + 112, my - 4, mx + 100, my + 59, mx, my + 61);
+          ctx.bezierCurveTo(mx - 100, my + 59, mx - 112, my - 4, mx - 107, my - 13);
+          ctx.closePath();
+          ctx.fill();
+          // Subtle lower-lip gloss highlight
+          ctx.strokeStyle = "rgba(255, 235, 238, 0.45)"; ctx.lineWidth = 3.2; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.quadraticCurveTo ? (ctx.moveTo(mx - 36, my + 53), ctx.quadraticCurveTo(mx, my + 57, mx + 36, my + 53)) : null; ctx.stroke();
+          // Cute smile corner dimples
+          ctx.strokeStyle = "rgba(160, 88, 60, 0.45)"; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(mx - 108, my - 11, 7, -0.7, 0.7); ctx.stroke();
+          ctx.beginPath(); ctx.arc(mx + 108, my - 11, 7, Math.PI - 0.7, Math.PI + 0.7); ctx.stroke();
+          ctx.restore();
+
+          // 2. Clip Strictly Inside the Smooth Inner Mouth Cavity so Teeth & Gums Sit Naturally Inside!
+          ctx.save();
+          traceInnerMouthPath();
+          ctx.clip();
+
+          // Warm dark-berry inner mouth cavity + curved rosy tongue at the back
+          const cavG = ctx.createRadialGradient(mx, my + 6, 8, mx, my + 4, 106);
+          cavG.addColorStop(0, "#6d1b2d"); cavG.addColorStop(1, "#3f0d18");
+          ctx.fillStyle = cavG;
+          ctx.fillRect(mx - 112, my - 46, 224, 106);
+
+          const tngG = ctx.createRadialGradient(mx, my + 24, 4, mx, my + 30, 56);
+          tngG.addColorStop(0, "#f48fb1"); tngG.addColorStop(1, "#c2185b");
+          ctx.fillStyle = tngG;
+          ctx.beginPath(); ctx.ellipse(mx, my + 30, 54, 22, 0, 0, Math.PI * 2); ctx.fill();
+
+          // Upper & Lower Sculpted Pearly Teeth Arches (Natural Crown Proportions & Crevices at +/-57, +/-19, 0!)
+          const drawPearlyTooth = function (tx, ty, tw, th, isUpper, ti) {
+            const rCrown = Math.min(11, tw * 0.34);
+            const rRoot = 4;
+            ctx.save();
+            ctx.beginPath();
+            if (isUpper) {
+              // Root tucked under upper gum, softly rounded lower biting crown
+              ctx.moveTo(tx - tw * 0.48, ty - th * 0.5);
+              ctx.lineTo(tx + tw * 0.48, ty - th * 0.5);
+              ctx.lineTo(tx + tw * 0.5, ty + th * 0.5 - rCrown);
+              ctx.quadraticCurveTo(tx + tw * 0.5, ty + th * 0.5, tx + tw * 0.5 - rCrown, ty + th * 0.5);
+              ctx.lineTo(tx - tw * 0.5 + rCrown, ty + th * 0.5);
+              ctx.quadraticCurveTo(tx - tw * 0.5, ty + th * 0.5, tx - tw * 0.5, ty + th * 0.5 - rCrown);
+            } else {
+              // Softly rounded upper biting crown, root tucked under lower gum
+              ctx.moveTo(tx - tw * 0.5 + rCrown, ty - th * 0.5);
+              ctx.lineTo(tx + tw * 0.5 - rCrown, ty - th * 0.5);
+              ctx.quadraticCurveTo(tx + tw * 0.5, ty - th * 0.5, tx + tw * 0.5, ty - th * 0.5 + rCrown);
+              ctx.lineTo(tx + tw * 0.48, ty + th * 0.5 - rRoot);
+              ctx.lineTo(tx - tw * 0.48, ty + th * 0.5 - rRoot);
+              ctx.lineTo(tx - tw * 0.5, ty - th * 0.5 + rCrown);
+              ctx.quadraticCurveTo(tx - tw * 0.5, ty - th * 0.5, tx - tw * 0.5 + rCrown, ty - th * 0.5);
+            }
+            ctx.closePath();
+
+            const eg = ctx.createLinearGradient(tx - tw * 0.4, ty - th * 0.5, tx + tw * 0.4, ty + th * 0.5);
+            if (cleanProg > 0.85) {
+              eg.addColorStop(0, "#ffffff"); eg.addColorStop(0.7, "#f8fafc"); eg.addColorStop(1, "#e2e8f0");
+            } else {
+              eg.addColorStop(0, "#fffef9"); eg.addColorStop(0.7, "#fef9e7"); eg.addColorStop(1, "#e7e0c9");
+            }
+            ctx.fillStyle = eg;
+            ctx.fill();
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Soft pearly enamel highlight
+            ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+            ctx.beginPath();
+            ctx.ellipse(tx - tw * 0.16, ty + (isUpper ? 1 : -1), tw * 0.13, th * 0.24, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (cleanProg > 0.88 && ti % 2 === 1) {
+              const twk = 0.6 + 0.4 * Math.abs(Math.sin(now * 0.008 + ti));
+              ctx.fillStyle = "#38bdf8";
+              drawStarShape(ctx, tx + 5, ty + (isUpper ? 2 : -2), 6.8 * twk, 2.3 * twk, 4); ctx.fill();
+            }
+            ctx.restore();
+          };
+
+          // 5 Upper & 5 Lower Anatomically Proportioned Smiling Teeth (Crevices align at +/-57, +/-19, 0!)
+          const upperSpecs = [
+            { ox: -74, y: -17, w: 31, h: 27 },
+            { ox: -38, y: -18, w: 35, h: 30 },
+            { ox:   0, y: -18, w: 37, h: 31 },
+            { ox:  38, y: -18, w: 35, h: 30 },
+            { ox:  74, y: -17, w: 31, h: 27 }
+          ];
+          upperSpecs.forEach(function (sp, ti) {
+            drawPearlyTooth(mx + sp.ox, my + sp.y, sp.w, sp.h, true, ti);
           });
+
+          const lowerSpecs = [
+            { ox: -74, y: 20, w: 30, h: 26 },
+            { ox: -38, y: 22, w: 34, h: 27 },
+            { ox:   0, y: 23, w: 35, h: 28 },
+            { ox:  38, y: 22, w: 34, h: 27 },
+            { ox:  74, y: 20, w: 30, h: 26 }
+          ];
+          lowerSpecs.forEach(function (sp, ti) {
+            drawPearlyTooth(mx + sp.ox, my + sp.y, sp.w, sp.h, false, ti);
+          });
+
+          // Soft Scalloped Rosy Gum Cushions Overlapping Tooth Roots Naturally!
+          const gumTopG = ctx.createLinearGradient(mx, my - 44, mx, my - 24);
+          gumTopG.addColorStop(0, "#ec7088"); gumTopG.addColorStop(1, "#f8a5b6");
+          ctx.fillStyle = gumTopG;
+          ctx.beginPath();
+          ctx.moveTo(mx - 106, my - 44);
+          ctx.lineTo(mx + 106, my - 44);
+          ctx.lineTo(mx + 106, my - 26);
+          [74, 38, 0, -38, -74].forEach(function (ox) {
+            ctx.quadraticCurveTo(mx + ox, my - 33, mx + ox - 18, my - 26);
+          });
+          ctx.closePath();
+          ctx.fill();
+
+          const gumBotG = ctx.createLinearGradient(mx, my + 28, mx, my + 54);
+          gumBotG.addColorStop(0, "#f8a5b6"); gumBotG.addColorStop(1, "#ec7088");
+          ctx.fillStyle = gumBotG;
+          ctx.beginPath();
+          ctx.moveTo(mx - 106, my + 54);
+          ctx.lineTo(mx + 106, my + 54);
+          ctx.lineTo(mx + 106, my + 30);
+          [74, 38, 0, -38, -74].forEach(function (ox) {
+            ctx.quadraticCurveTo(mx + ox, my + 37, mx + ox - 18, my + 30);
+          });
+          ctx.closePath();
+          ctx.fill();
 
           // Realistic Food Bits Wedged Right IN BETWEEN the Teeth Crevices!
           const self = this;
@@ -15711,15 +16115,13 @@
             }
           });
 
-          // Warm Friendly Smile Lips Outline
-          ctx.strokeStyle = "#e11d48"; ctx.lineWidth = 7.5; ctx.lineJoin = "round";
-          ctx.beginPath();
-          ctx.moveTo(mx - 104, my - 6);
-          ctx.quadraticCurveTo(mx, my - 44, mx + 104, my - 6);
-          ctx.quadraticCurveTo(mx, my + 64, mx - 104, my - 6);
-          ctx.closePath();
+          // Delicate Inner Lip Rim Shadow for Crisp Storybook Depth
+          traceInnerMouthPath();
+          ctx.strokeStyle = "rgba(136, 19, 55, 0.42)";
+          ctx.lineWidth = 3.2;
           ctx.stroke();
-          ctx.restore();
+          ctx.restore(); // end mouth interior clip
+          ctx.restore(); // end mirror oval clip
 
           // Frothy Mint Toothpaste Foam Suds
           for (let i = G.foam.length - 1; i >= 0; i--) {
@@ -16545,38 +16947,64 @@
 
       // --- GAME 21: TIPTOE STEPPING-STONES TO SLEEPING DRAGON'S TREASURE CHEST! ---
       GAME_HANDLERS.dragon_ninja = {
+        STONE_COUNT: 17,
         init: function () {
           G.stoneIdx = 0;
           G.prevStone = 0;
           G.hopU = 1;
-          G.strikes = 0;        // 1..2 shakes dragon; 3 wakes dragon & Orbie runs back to Stone 0!
+          G.strikes = 0;
           G.shakeTimer = 0;
           G.awakeUntil = 0;
           G.retreating = false;
           G.retreatPos = 0;
           G.smokePuffs = [];
         },
+        getDragonPos: function (b) {
+          // Nestled on the upper-right mossy bank just like Joshua's sketch so the 17-stone trail winds right around him!
+          const isPort = b.h > b.w * 1.04;
+          return {
+            x: b.x + b.w * (isPort ? 0.72 : 0.68),
+            y: b.y + b.h * (isPort ? 0.34 : 0.36),
+            sz: Math.min(isPort ? 164 : 178, b.w * 0.42, b.h * 0.34)
+          };
+        },
         getStones: function (b) {
-          // 8 winding river stepping-stones spanning the FULL length/width of the board to the treasure!
-          const count = 8;
-          const out = [];
-          for (let i = 0; i < count; i++) {
-            const u = i / (count - 1);
-            out.push({
-              x: lerp(b.x + 38, b.x + b.w - 46, u),
-              y: b.cy + 62 + Math.sin(u * Math.PI * 2.1) * 26
-            });
-          }
-          return out;
+          // 17-stone long winding S-curve river trail from Upper-Left -> around Sleeping Dragon -> Lower-Left bend -> Lower-Right Treasure Chest!
+          const waypoints = [
+            [0.13, 0.13],
+            [0.25, 0.15],
+            [0.37, 0.19],
+            [0.44, 0.26],
+            [0.42, 0.34],
+            [0.34, 0.41],
+            [0.24, 0.47],
+            [0.18, 0.54],
+            [0.21, 0.62],
+            [0.31, 0.67],
+            [0.43, 0.68],
+            [0.55, 0.66],
+            [0.67, 0.66],
+            [0.77, 0.70],
+            [0.83, 0.76],
+            [0.80, 0.84],
+            [0.87, 0.89]
+          ];
+          return waypoints.map(function (uv) {
+            return {
+              x: b.x + uv[0] * b.w,
+              y: b.y + uv[1] * b.h
+            };
+          });
         },
         spawnDragonSmoke: function (b, count) {
+          const dp = this.getDragonPos(b);
           for (let i = 0; i < count; i++) {
             G.smokePuffs.push({
-              x: b.cx - 42 + (Math.random() - 0.5) * 20,
-              y: b.cy - 34,
+              x: dp.x - dp.sz * 0.24 + (Math.random() - 0.5) * 18,
+              y: dp.y + dp.sz * 0.04,
               vx: -25 - Math.random() * 35,
-              vy: -45 - Math.random() * 35,
-              r: 10 + Math.random() * 10,
+              vy: -42 - Math.random() * 32,
+              r: 9 + Math.random() * 9,
               life: 1.0
             });
           }
@@ -16589,28 +17017,28 @@
           TactileEngine.tapThud("rock");
           playWoodClack(0.62);
           if (G.strikes >= 3) {
-            // Dragon wakes & roars — Orbie runs all the way back to the beginning!
-            G.awakeUntil = performance.now() + 1750;
+            G.awakeUntil = performance.now() + 1850;
             G.retreating = true;
             G.retreatPos = G.stoneIdx;
             G.strikes = 0;
             this.spawnDragonSmoke(b, 10);
-            speakOrbie("Uh-oh! The dragon woke up! Run back to the start!");
-          } else {
-            showOrbieSubtitle("Shhh! Step right on the river rocks so the dragon stays asleep!", 1700);
+            speakOrbie("Uh-oh! The dragon woke up! Tiptoe back from the top!");
           }
         },
-        stepToStone: function (targetIdx) {
-          if (G.retreating || performance.now() < G.awakeUntil || G.hopU < 0.75) return;
+        stepToStone: function (targetIdx, b) {
+          const maxIdx = this.STONE_COUNT - 1;
+          if (G.retreating || performance.now() < G.awakeUntil || G.hopU < 0.55) return;
           G.prevStone = G.stoneIdx;
-          G.stoneIdx = clamp(targetIdx, 0, 7);
+          G.stoneIdx = clamp(targetIdx, 0, maxIdx);
           G.hopU = 0;
-          playMarimba(2 + G.stoneIdx, 0, 0.20);
-          if (G.stoneIdx >= 7) {
+          playMarimba(G.stoneIdx % 8, 0, 0.20);
+          if (G.stoneIdx >= maxIdx) {
+            const stones = this.getStones(b);
+            const chest = stones[maxIdx];
             setTimeout(function () {
               if (state.activeGameId === "dragon_ninja") {
-                HopFX.spawnSplash(stageW * 0.82, stageH * 0.60, "#fde047", 14);
-                celebrateWin("Tiptoe victory! Orbie jumped across every rock to the treasure chest!");
+                HopFX.spawnSplash(chest.x, chest.y - 16, "#fde047", 16);
+                celebrateWin("Tiptoe victory! Orbie hopped all the way down the winding trail to the treasure!");
                 GAME_HANDLERS.dragon_ninja.init();
               }
             }, 340);
@@ -16619,39 +17047,38 @@
         tap: function (x, y, b) {
           if (G.retreating || performance.now() < G.awakeUntil) return;
           const stones = this.getStones(b);
-          const nextIdx = Math.min(7, G.stoneIdx + 1);
-          // Check if kid tapped on the next rock (or any forward adjacent rock within 1..2 steps, or current rock)
-          for (let i = nextIdx; i <= Math.min(7, G.stoneIdx + 2); i++) {
-            if (dist(x, y, stones[i].x, stones[i].y + 8) < 46) {
-              this.stepToStone(nextIdx);
+          const maxIdx = stones.length - 1;
+          const nextIdx = Math.min(maxIdx, G.stoneIdx + 1);
+          // Step cleanly onto the next stone (also forgiving if kid taps 2 stones ahead along the curve)
+          for (let i = nextIdx; i <= Math.min(maxIdx, G.stoneIdx + 2); i++) {
+            if (dist(x, y, stones[i].x, stones[i].y + 8) < 40) {
+              this.stepToStone(nextIdx, b);
               return;
             }
           }
-          // Check if tapped an already-visited rock (harmless thud, not off-rock water/floor)
           for (let j = 0; j <= G.stoneIdx; j++) {
-            if (dist(x, y, stones[j].x, stones[j].y + 8) < 40) {
+            if (dist(x, y, stones[j].x, stones[j].y + 8) < 34) {
               playWoodClack(1.1);
               return;
             }
           }
-          // Tapped an area WITHOUT a rock -> Dragon shakes (and wakes after 3 misses)!
           this.missOffRock(b);
         },
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, false);
-          G.hopU = Math.min(1, (G.hopU === undefined ? 1 : G.hopU) + dt * 3.8);
+          if (G.stoneIdx === undefined) this.init();
+          G.hopU = Math.min(1, (G.hopU === undefined ? 1 : G.hopU) + dt * 4.4);
           G.shakeTimer = Math.max(0, (G.shakeTimer || 0) - dt);
           const awake = now < G.awakeUntil;
           const stones = this.getStones(b);
+          const maxIdx = stones.length - 1;
 
-          // Loud mic roar also shakes/wakes dragon when mic is active
           if (Sensors.micActive && getEffMicVol() > 0.82 && !awake && !G.retreating && G.shakeTimer <= 0) {
             this.missOffRock(b);
           }
 
-          // Rapid scurry back across rocks to Stone 0 when dragon wakes!
           if (G.retreating) {
-            G.retreatPos = Math.max(0, G.retreatPos - dt * 6.2);
+            G.retreatPos = Math.max(0, G.retreatPos - dt * 9.5);
             if (G.retreatPos <= 0.01) {
               G.retreatPos = 0;
               G.stoneIdx = 0;
@@ -16661,19 +17088,33 @@
             }
           }
 
-          // Sleeping / Rumbling / Waking Green Dragon Above the Winding River-Stone Path!
-          const dragX = b.cx - 12 + (G.shakeTimer > 0 ? Math.sin(now * 0.09) * 9 : (awake ? Math.sin(now * 0.07) * 12 : 0));
-          const dragY = b.cy - 34 - (awake ? Math.abs(Math.sin(now * 0.025)) * 14 : 0);
+          // Winding Creek Stream Ribbon Underneath All 17 Stepping Stones!
+          ctx.save();
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.24)";
+          ctx.lineWidth = 38;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          stones.forEach(function (st, idx) {
+            if (idx === 0) ctx.moveTo(st.x, st.y + 10);
+            else ctx.lineTo(st.x, st.y + 10);
+          });
+          ctx.stroke();
+          ctx.restore();
+
+          // Sleeping / Rumbling Green Dragon Nestled on the Upper-Right Mossy Clearing!
+          const dp = this.getDragonPos(b);
+          const dragX = dp.x + (G.shakeTimer > 0 ? Math.sin(now * 0.09) * 8 : (awake ? Math.sin(now * 0.07) * 11 : 0));
+          const dragY = dp.y - (awake ? Math.abs(Math.sin(now * 0.025)) * 12 : 0);
           const dragRot = awake ? Math.sin(now * 0.06) * 0.14 : (G.shakeTimer > 0 ? Math.sin(now * 0.08) * 0.09 : 0);
-          drawSprite(ctx, "critter_dragon", dragX, dragY, Math.min(188, b.h * 0.42), { rot: dragRot });
+          drawSprite(ctx, "critter_dragon", dragX, dragY, dp.sz, { rot: dragRot });
 
           if (!awake && G.shakeTimer <= 0) {
             for (let sb = 0; sb < 3; sb++) {
-              drawIridescentBubble(ctx, dragX - 48 - sb * 14, dragY - 26 - sb * 15 - Math.sin(now * 0.004 + sb) * 4, 5 + sb * 2.5);
+              drawIridescentBubble(ctx, dragX - dp.sz * 0.25 - sb * 12, dragY - dp.sz * 0.14 - sb * 13 - Math.sin(now * 0.004 + sb) * 4, 4.5 + sb * 2.2);
             }
           }
 
-          // Dragon Nostril Smoke Puffs on Off-Rock Misses!
           for (let i = G.smokePuffs.length - 1; i >= 0; i--) {
             const sp = G.smokePuffs[i];
             sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= dt * 1.25;
@@ -16685,67 +17126,53 @@
             ctx.restore();
           }
 
-          // Subtle river stream ribbon under the 8 stepping stones so off-rock areas read clearly!
-          ctx.save();
-          ctx.strokeStyle = "rgba(56, 189, 248, 0.24)";
-          ctx.lineWidth = 46;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          stones.forEach(function (st, idx) {
-            if (idx === 0) ctx.moveTo(st.x, st.y + 14);
-            else ctx.lineTo(st.x, st.y + 14);
-          });
-          ctx.stroke();
-          ctx.restore();
-
-          // 8 River Stepping Stones Across Full Board Length
+          // 17 Winding River Stepping Stones From Top-Left Down to Bottom-Right!
           stones.forEach(function (st, idx) {
             if (idx <= G.stoneIdx && !G.retreating) {
               ctx.save();
-              ctx.fillStyle = "rgba(74, 222, 128, 0.34)";
-              ctx.beginPath(); ctx.ellipse(st.x, st.y + 14, 26, 11, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = "rgba(74, 222, 128, 0.36)";
+              ctx.beginPath(); ctx.ellipse(st.x, st.y + 11, 22, 9.5, 0, 0, Math.PI * 2); ctx.fill();
               ctx.restore();
             }
-            drawPaintedFood(ctx, "rock", st.x, st.y + 13, 21);
+            drawPaintedFood(ctx, "rock", st.x, st.y + 10, 17.5);
           });
 
-          // Pure Open Pirate Treasure Chest on Final Stone (ZERO 'E' Decoy Orbie!)
-          const chest = stones[7];
-          drawSprite(ctx, "spr_treasure_chest", chest.x + 2, chest.y - 20, 86);
+          // Open Pirate Treasure Chest on Final Lower-Right Stone
+          const chest = stones[maxIdx];
+          drawSprite(ctx, "spr_treasure_chest", chest.x + 2, chest.y - 18, 76);
 
-          // Hero Orbie Jumping Forward or Scurrying Back!
           let nx, ny;
           if (G.retreating) {
-            const idxLow = Math.floor(G.retreatPos), idxHigh = Math.min(7, idxLow + 1);
+            const idxLow = Math.floor(G.retreatPos), idxHigh = Math.min(maxIdx, idxLow + 1);
             const frac = G.retreatPos - idxLow;
             nx = lerp(stones[idxLow].x, stones[idxHigh].x, frac);
-            ny = lerp(stones[idxLow].y, stones[idxHigh].y, frac) - Math.abs(Math.sin(G.retreatPos * Math.PI)) * 24;
+            ny = lerp(stones[idxLow].y, stones[idxHigh].y, frac) - Math.abs(Math.sin(G.retreatPos * Math.PI)) * 18;
           } else {
-            const s0 = stones[G.prevStone], s1 = stones[G.stoneIdx];
+            const s0 = stones[G.prevStone || 0], s1 = stones[G.stoneIdx || 0];
             nx = lerp(s0.x, s1.x, G.hopU);
-            ny = lerp(s0.y, s1.y, G.hopU) - Math.sin(G.hopU * Math.PI) * 42;
+            ny = lerp(s0.y, s1.y, G.hopU) - Math.sin(G.hopU * Math.PI) * 30;
           }
 
           if (!isPieceDragged("ninja_orb")) {
             drawCastOrbie(ctx, {
-              x: nx, y: ny - 4, r: 23, theme: "hero", useHeroFace: true, now: now,
-              face: { mouth: (awake || G.retreating) ? "gasp" : "smile", gazeX: G.retreating ? -6 : 5 }
+              x: nx, y: ny - 4, r: 19, theme: "hero", useHeroFace: true, now: now,
+              face: { mouth: (awake || G.retreating) ? "gasp" : "smile", gazeX: G.retreating ? -5 : 4 }
             });
           }
 
-          if (!G.retreating && !awake && G.stoneIdx < 7) {
+          if (!G.retreating && !awake && G.stoneIdx < maxIdx) {
             const nxt = stones[G.stoneIdx + 1];
             if (canDragPieces()) {
               addDragPiece({
-                id: "ninja_orb", x: nx, y: ny - 4, r: 34,
-                drawFn: function (c, ox, oy) { drawCastOrbie(c, { x: ox, y: oy, r: 23, theme: "hero", useHeroFace: true, now: now, shadow: false }); }
+                id: "ninja_orb", x: nx, y: ny - 4, r: 30,
+                drawFn: function (c, ox, oy) { drawCastOrbie(c, { x: ox, y: oy, r: 19, theme: "hero", useHeroFace: true, now: now, shadow: false }); }
               });
               addDropZone({
-                id: "next_stone", x: nxt.x, y: nxt.y + 6, r: 42,
-                onDrop: function () { GAME_HANDLERS.dragon_ninja.stepToStone(G.stoneIdx + 1); }
+                id: "next_stone", x: nxt.x, y: nxt.y + 6, r: 36,
+                onDrop: function () { GAME_HANDLERS.dragon_ninja.stepToStone(G.stoneIdx + 1, b); }
               });
-            } else if (G.hopU >= 0.92) {
-              drawGuideHalo(ctx, nxt.x, nxt.y + 6, 30, now);
+            } else if (G.hopU >= 0.90) {
+              drawGuideHalo(ctx, nxt.x, nxt.y + 8, 25, now);
             }
           }
         }
@@ -20823,38 +21250,113 @@
           const saved = !forceFresh && StudioMemory.getPlacement("seed_crank");
           if (saved && Array.isArray(saved.pots) && saved.pots.length === 4) {
             G.pots = saved.pots.map(function (sp) {
-              return { spec: GARDEN_PLANT_SPECS[sp.specIdx || 0], specIdx: sp.specIdx || 0, growth: sp.growth || 0, done: Boolean(sp.done) };
+              const sIdx = clamp(Number(sp.specIdx) || 0, 0, GARDEN_PLANT_SPECS.length - 1);
+              return { spec: GARDEN_PLANT_SPECS[sIdx], specIdx: sIdx, growth: sp.growth || 0, done: Boolean(sp.done) };
             });
+            G.harvested = Array.isArray(saved.harvested) ? saved.harvested.slice(-16) : [];
           } else {
-            const order = [0, 1, 2, 3].sort(function () { return Math.random() - 0.5; });
+            const order = [0, 1, 2, 3];
             G.pots = order.map(function (specIdx) {
               return { spec: GARDEN_PLANT_SPECS[specIdx], specIdx: specIdx, growth: 0, done: false };
             });
+            G.harvested = [];
           }
           G.targetPot = 0;
           G.nozzleX = 0;
           G.nozzleY = 0;
           G.nozzleReady = false;
           G.draggingNozzle = false;
+          G.draggingHarvest = null; // { potIdx, kind, spec, x, y }
+          G.basketSquash = 0;
           G.cranking = false;
           G.crankAng = 0;
           G.sprayTimer = 0;
           G.hosePulseU = -1;
-          G.celebrateUntil = 0;
           G.promptedCrank = false;
+          G.promptedHarvest = false;
+        },
+        persistGarden: function () {
+          StudioMemory.setPlacement("seed_crank", {
+            pots: G.pots.map(function (p) { return { specIdx: p.specIdx, growth: p.growth, done: p.done }; }),
+            harvested: (G.harvested || []).slice(-16)
+          });
         },
         getLayout: function (b) {
           const isPort = b.h > b.w * 1.05;
           const crankX = b.x + (isPort ? 66 : 86);
           const crankY = b.y + (isPort ? 98 : 108);
+          const basketW = isPort ? 128 : 146;
+          const basketH = isPort ? 78 : 86;
+          const basketX = b.x + b.w - (isPort ? 76 : 92);
+          const basketY = b.y + (isPort ? 104 : 112);
           const potY = b.y + b.h - (isPort ? 82 : 74);
-          const spanX0 = b.x + (isPort ? 48 : 156);
-          const spanX1 = b.x + b.w - (isPort ? 48 : 58);
+          const spanX0 = b.x + (isPort ? 48 : 142);
+          const spanX1 = b.x + b.w - (isPort ? 48 : 64);
           const pots = G.pots.map(function (p, i) {
             const px = lerp(spanX0, spanX1, i / 3);
             return { x: px, y: potY, soilY: potY - (isPort ? 22 : 26), idx: i, data: p };
           });
-          return { isPort: isPort, crankX: crankX, crankY: crankY, pots: pots, potSz: isPort ? 82 : 102 };
+          return {
+            isPort: isPort,
+            crankX: crankX, crankY: crankY,
+            basketX: basketX, basketY: basketY, basketW: basketW, basketH: basketH,
+            pots: pots, potSz: isPort ? 82 : 102
+          };
+        },
+        drawPickedCropItem: function (ctx, kind, x, y, sc) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(sc, sc);
+          if (kind === "carrot") {
+            // Full Pulled Crunchy Orange Carrot + Feathery Green Fronds!
+            ctx.strokeStyle = "#16a34a"; ctx.lineWidth = 3.8; ctx.lineCap = "round";
+            [-0.4, -0.14, 0.14, 0.4].forEach(function (a) {
+              ctx.save();
+              ctx.translate(0, -18);
+              ctx.rotate(a);
+              ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -28); ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(-6, -16); ctx.lineTo(0, -11); ctx.lineTo(6, -16); ctx.stroke();
+              ctx.restore();
+            });
+            const cg = ctx.createLinearGradient(-13, -18, 13, 28);
+            cg.addColorStop(0, "#fb923c"); cg.addColorStop(0.5, "#f97316"); cg.addColorStop(1, "#c2410c");
+            ctx.fillStyle = cg; ctx.strokeStyle = "#7c2d12"; ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-13, -14);
+            ctx.quadraticCurveTo(0, -21, 13, -14);
+            ctx.quadraticCurveTo(10, 10, 0, 30);
+            ctx.quadraticCurveTo(-10, 10, -13, -14);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = "rgba(124, 45, 18, 0.45)"; ctx.lineWidth = 1.6;
+            [-6, 2, 10, 18].forEach(function (ry, ri) {
+              const rw = 8 - ri * 1.4;
+              ctx.beginPath(); ctx.moveTo(-rw, ry); ctx.lineTo(rw * 0.6, ry); ctx.stroke();
+            });
+          } else {
+            drawBotanicalGardenPlant(ctx, kind, 0, 26, 1.0, performance.now(), false);
+          }
+          ctx.restore();
+        },
+        harvestIntoBasket: function (potIdx, lay) {
+          const pObj = G.pots[potIdx];
+          if (!pObj) return;
+          G.basketSquash = 1.0;
+          G.harvested = G.harvested || [];
+          G.harvested.push({ kind: pObj.spec.kind, rot: (Math.random() - 0.5) * 0.45 });
+          if (G.harvested.length > 16) G.harvested.shift();
+          // Immediately reset THIS pot to fresh soil so the child can water & grow it right away again!
+          pObj.growth = 0;
+          pObj.done = false;
+          this.persistGarden();
+          HopFX.spawnSplash(lay.basketX, lay.basketY - 14, "#fde047", 14);
+          playMarimba((G.harvested.length * 2) % 8, 0, 0.28);
+          TactileEngine.tapThud("sand");
+          if (G.harvested.length % 4 === 0) {
+            celebrateWin("Fresh harvest in your garden basket! Turn the crank to water and grow more!");
+          } else {
+            speakOrbie("Into the garden basket! Now you can water that pot again!");
+          }
         },
         nearestPotIdx: function (nx, lay) {
           let best = 0, bestD = 1e9;
@@ -20874,35 +21376,53 @@
           pObj.growth = clamp(pObj.growth + amt, 0, 1);
           if (pObj.growth >= 1 && !pObj.done) {
             pObj.done = true;
+            this.persistGarden();
             const pt = lay.pots[idx];
             HopFX.spawnSplash(pt.x, pt.soilY - 54, "#fde047", 14);
             playMarimba(6, 0, 0.28);
-            const rem = G.pots.filter(function (k) { return !k.done; });
-            if (!rem.length) {
-              G.celebrateUntil = performance.now() + 2350;
-              spawnConfettiBurst(28, true);
-              StudioMemory.setPlacement("seed_crank", { pots: G.pots.map(function (p) { return { specIdx: GARDEN_PLANT_SPECS.indexOf(p.spec), growth: p.growth, done: p.done }; }) });
-              celebrateWin("All four garden plants bloomed, and they stay blooming in your garden!");
+            if (!G.promptedHarvest) {
+              G.promptedHarvest = true;
+              speakOrbie(pObj.spec.cheer + " Pick it into the woven basket whenever you are ready!");
             } else {
-              speakOrbie(pObj.spec.cheer + " Drag me on the hose over another thirsty pot!");
+              speakOrbie(pObj.spec.cheer);
             }
           }
         },
         down: function (x, y, b) {
-          if (G.celebrateUntil) return;
           const lay = this.getLayout(b);
-          if (dist(x, y, G.nozzleX, G.nozzleY) < 54) {
+          // 1. Check if grabbing Hose-Orbie nozzle first
+          if (dist(x, y, G.nozzleX, G.nozzleY) < 48) {
             G.draggingNozzle = true;
             return;
           }
+          // 2. Check if picking a fully grown plant out of its pot to drag into the harvest basket!
+          for (let i = 0; i < lay.pots.length; i++) {
+            const pt = lay.pots[i];
+            if (pt.data.done && dist(x, y, pt.x, pt.soilY - 46) < 58) {
+              G.draggingHarvest = { potIdx: i, kind: pt.data.spec.kind, x: x, y: y, startX: x, startY: y };
+              playBoing(true);
+              TactileEngine.tapThud("mud");
+              return;
+            }
+          }
+          // 3. Crank on the oak water barrel
           if (dist(x, y, lay.crankX, lay.crankY) < 76) {
             G.cranking = true;
             G.lastMouseAng = Math.atan2(y - lay.crankY, x - lay.crankX);
           }
         },
         move: function (x, y, b) {
-          if (G.celebrateUntil) return;
           const lay = this.getLayout(b);
+          if (G.draggingHarvest) {
+            G.draggingHarvest.x = clamp(x, b.x + 28, b.x + b.w - 28);
+            G.draggingHarvest.y = clamp(y, b.y + 32, b.y + b.h - 28);
+            if (dist(G.draggingHarvest.x, G.draggingHarvest.y, lay.basketX, lay.basketY) < Math.max(68, lay.basketW * 0.55)) {
+              const pIdx = G.draggingHarvest.potIdx;
+              G.draggingHarvest = null;
+              this.harvestIntoBasket(pIdx, lay);
+            }
+            return;
+          }
           if (G.draggingNozzle) {
             G.nozzleX = clamp(x, b.x + 38, b.x + b.w - 38);
             G.nozzleY = clamp(y, b.y + 62, lay.pots[0].soilY - 58);
@@ -20921,9 +21441,28 @@
           }
         },
         up: function (x, y, b) {
+          const lay = this.getLayout(b);
+          if (G.draggingHarvest) {
+            const dh = G.draggingHarvest;
+            G.draggingHarvest = null;
+            if (dist(dh.x, dh.y, lay.basketX, lay.basketY) < Math.max(76, lay.basketW * 0.60)) {
+              this.harvestIntoBasket(dh.potIdx, lay);
+            } else if (!isDragMode() && dist(dh.x, dh.y, dh.startX, dh.startY) < 14) {
+              // In gentle Touch Mode, tapping a ripe plant arcs it joyfully into the woven harvest basket!
+              const self = this;
+              const pt = lay.pots[dh.potIdx];
+              HopFX.launch({
+                tag: "harvest_" + dh.potIdx,
+                fromX: pt.x, fromY: pt.soilY - 38,
+                toX: lay.basketX, toY: lay.basketY - 12,
+                arcH: 76, dur: 0.44,
+                drawFn: function (c, ox, oy) { self.drawPickedCropItem(c, dh.kind, ox, oy, 0.85); },
+                onArrive: function () { self.harvestIntoBasket(dh.potIdx, lay); }
+              });
+            }
+          }
           if (G.draggingNozzle) {
             G.draggingNozzle = false;
-            const lay = this.getLayout(b);
             const snapIdx = this.nearestPotIdx(G.nozzleX, lay);
             if (snapIdx >= 0) {
               G.targetPot = snapIdx;
@@ -20939,12 +21478,10 @@
           G.cranking = false;
         },
         tap: function (x, y, b) {
-          if (G.celebrateUntil) return;
           const lay = this.getLayout(b);
-          // Tap a pot to glide Hose-Orbie right over that pot!
           for (let i = 0; i < lay.pots.length; i++) {
             const pt = lay.pots[i];
-            if (dist(x, y, pt.x, pt.y - 24) < lay.potSz * 0.62) {
+            if (!pt.data.done && dist(x, y, pt.x, pt.y - 16) < lay.potSz * 0.58) {
               G.targetPot = i;
               G.nozzleX = pt.x;
               G.nozzleY = pt.soilY - 96;
@@ -20953,7 +21490,6 @@
               return;
             }
           }
-          // Tap the crank to pump a burst of water through the hose!
           if (dist(x, y, lay.crankX, lay.crankY) < 84) {
             G.crankAng += 1.25;
             playSplash();
@@ -20962,8 +21498,9 @@
         },
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, false);
-          if (G.celebrateUntil && now >= G.celebrateUntil) this.init();
+          if (!G.pots) this.init();
           const lay = this.getLayout(b);
+          G.basketSquash = Math.max(0, (G.basketSquash || 0) - dt * 3.8);
           if (!G.nozzleReady) {
             G.nozzleReady = true;
             G.nozzleX = lay.pots[0].x;
@@ -20975,11 +21512,29 @@
             if (G.hosePulseU > 1) G.hosePulseU = G.sprayTimer > 0 ? 0 : -1;
           }
 
-          // 1. Oak & Brass Garden Water Barrel + Spigot on One End of the Hose!
+          // 1. Woven Gouache Garden Harvest Basket Nestled Opposite the Water Barrel!
+          const self = this;
+          drawWovenWickerBasket(ctx, lay.basketX, lay.basketY, lay.basketW, lay.basketH, {
+            fernLining: true,
+            squash: G.basketSquash,
+            drawInside: function (c) {
+              const list = (G.harvested || []).slice(-7);
+              list.forEach(function (hv, k) {
+                const ox = -34 + (k % 4) * 23;
+                const oy = -14 - Math.floor(k / 4) * 11;
+                c.save();
+                c.translate(ox, oy);
+                c.rotate(hv.rot || 0);
+                self.drawPickedCropItem(c, hv.kind, 0, 0, 0.48);
+                c.restore();
+              });
+            }
+          });
+
+          // 2. Oak & Brass Garden Water Barrel + Flexible Braided Hose
           const bx = lay.crankX, by = lay.crankY;
           drawSprite(ctx, "spr_water_barrel", bx - 10, by + 6, lay.isPort ? 98 : 114);
 
-          // 2. Flexible Braided Garden Hose Draping From Crank Spigot -> Draggable Orbie Nozzle!
           const hStartX = bx + 18, hStartY = by + 10;
           const hEndX = G.nozzleX, hEndY = G.nozzleY - 22;
           const sagY = Math.max(hStartY, hEndY) + 46;
@@ -21000,10 +21555,8 @@
           strokeHose("#16a34a", 11.5);
           strokeHose("#86efac", 3.5);
 
-          // Visible Water-Budge Pulse Traveling Through the Flexible Hose Into Orbie!
           if (G.hosePulseU >= 0) {
-            const u = G.hosePulseU;
-            const iu = 1 - u;
+            const u = G.hosePulseU, iu = 1 - u;
             const wx = iu*iu*iu*hStartX + 3*iu*iu*u*cp1x + 3*iu*u*u*cp2x + u*u*u*hEndX;
             const wy = iu*iu*iu*hStartY + 3*iu*iu*u*cp1y + 3*iu*u*u*cp2y + u*u*u*hEndY;
             ctx.fillStyle = "#38bdf8";
@@ -21012,7 +21565,7 @@
           }
           ctx.restore();
 
-          // 3. Machined Brass Hand Crank Mounted Right on the Water Barrel
+          // 3. Machined Brass Hand Crank
           drawMachinedGear(ctx, bx, by, 10, G.crankAng, "#fde047", "#b45309");
           const hx = bx + Math.cos(G.crankAng) * 34, hy = by + Math.sin(G.crankAng) * 34;
           ctx.strokeStyle = "#78350f"; ctx.lineWidth = 6.5; ctx.lineCap = "round";
@@ -21020,7 +21573,7 @@
           ctx.fillStyle = "#e11d48"; ctx.strokeStyle = "#4c0519"; ctx.lineWidth = 2.4;
           ctx.beginPath(); ctx.arc(hx, hy, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-          // 4. Four Distinct Terracotta Pots & 4 Different Botanical Plants!
+          // 4. Four Terracotta Pots & Botanical Plants (Hiding in-pot plant while actively dragged to basket!)
           const hoveredIdx = this.nearestPotIdx(G.nozzleX, lay);
           lay.pots.forEach(function (pt, idx) {
             if (idx === hoveredIdx && !pt.data.done) {
@@ -21031,10 +21584,13 @@
               ctx.restore();
             }
             drawSprite(ctx, "spr_terracotta_pot", pt.x, pt.y, lay.potSz);
-            drawBotanicalGardenPlant(ctx, pt.data.spec.kind, pt.x, pt.soilY, pt.data.growth, now, Boolean(G.celebrateUntil));
+            const beingPicked = (G.draggingHarvest && G.draggingHarvest.potIdx === idx) || HopFX.isBusy("harvest_" + idx);
+            if (!beingPicked) {
+              drawBotanicalGardenPlant(ctx, pt.data.spec.kind, pt.x, pt.soilY, pt.data.growth, now, pt.data.done);
+            }
           });
 
-          // 5. Sparkling Water Shower Spraying Out of Hose-Orbie Onto the Plant Below!
+          // 5. Sparkling Water Shower
           if (G.sprayTimer > 0) {
             const floorY = lay.pots[0].soilY;
             for (let d = 0; d < 10; d++) {
@@ -21047,7 +21603,7 @@
             }
           }
 
-          // 6. Living Orbie Attached to the Brass Hose Collar + Brass Shower Rose Skirt!
+          // 6. Hose-Orbie Nozzle
           ctx.fillStyle = "#f59e0b"; ctx.strokeStyle = "#451a03"; ctx.lineWidth = 2.4;
           roundRect(ctx, G.nozzleX - 11, G.nozzleY - 34, 22, 12, 4); ctx.fill(); ctx.stroke();
           ctx.beginPath();
@@ -21057,12 +21613,19 @@
           ctx.lineTo(G.nozzleX - 22, G.nozzleY + 28);
           ctx.closePath();
           ctx.fill(); ctx.stroke();
-
           renderLivingOrb(ctx, G.nozzleX, G.nozzleY, 24, { noAura: false });
 
-          if (!G.celebrateUntil && !G.draggingNozzle && !G.cranking) {
+          // 7. Actively Picked Crop Being Carried Into the Woven Harvest Basket!
+          if (G.draggingHarvest) {
+            this.drawPickedCropItem(ctx, G.draggingHarvest.kind, G.draggingHarvest.x, G.draggingHarvest.y, 0.96);
+          }
+
+          if (!G.draggingNozzle && !G.cranking && !G.draggingHarvest) {
+            const firstRipe = lay.pots.find(function (p) { return p.data.done; });
             const activePot = hoveredIdx >= 0 ? G.pots[hoveredIdx] : null;
-            if (activePot && !activePot.done) {
+            if (firstRipe && lay.pots.every(function (p) { return p.data.done; })) {
+              drawDragCue(ctx, firstRipe.x, firstRipe.soilY - 52, lay.basketX, lay.basketY - 8, now);
+            } else if (activePot && !activePot.done) {
               drawSpinCue(ctx, bx, by, 38, now);
             } else {
               const nextOpen = lay.pots.find(function (p) { return !p.data.done; });
@@ -22307,35 +22870,184 @@
       // --- MUSIC STAGE 9 (MUSICAL TOUCH GAME 2): CRITTER RHYTHM BAND JAM ---
       GAME_HANDLERS.music_band_parade = {
         init: function () {
+          // 2x2 Square Facing Each Other Across the Sandy Clearing!
+          // Frog (TL, faces right)  <--->  Duck (TR, faces left)
+          // Squirrel (BL, faces right) <---> Bear (BR, faces left)
           G.members = [
-            { sp: "critter_frog",     inst: "drum",       note: 0, on: false, beatMod: 2, pulse: 0 },
-            { sp: "critter_duck",     inst: "xylophone",  note: 4, on: false, beatMod: 1, pulse: 0 },
-            { sp: "critter_squirrel", inst: "harp",       note: 6, on: false, beatMod: 2, pulse: 0 },
-            { sp: "critter_bear",     inst: "windchimes", note: 3, on: false, beatMod: 4, pulse: 0 }
+            { sp: "critter_frog",     inst: "drum",       note: 0, on: false, beatMod: 2, pulse: 0, col: -1, row: -1, flipX: false },
+            { sp: "critter_duck",     inst: "xylophone",  note: 4, on: false, beatMod: 1, pulse: 0, col:  1, row: -1, flipX: false },
+            { sp: "critter_squirrel", inst: "harp",       note: 6, on: false, beatMod: 2, pulse: 0, col: -1, row:  1, flipX: false },
+            { sp: "critter_bear",     inst: "windchimes", note: 3, on: false, beatMod: 4, pulse: 0, col:  1, row:  1, flipX: false }
           ];
           G.beatAcc = 0;
           G.beatCount = 0;
           G.wonBand = false;
+          G.sw = 0; G.sh = 0;
+          G.sandCv = null;
+          G.drawingSand = false;
+          G.downX = 0; G.downY = 0;
+          G.lastX = 0; G.lastY = 0;
+          G.downMemberIdx = -1;
+          G.movedDist = 0;
+          G.grains = [];
+          G.waveU = -1;
         },
-        down: function (x, y, b) {
-          for (let i = 0; i < 4; i++) {
-            const mx = lerp(b.x + 62, b.x + b.w - 62, i / 3);
-            if (dist(x, y, mx, b.cy + 12) < 56) {
-              const m = G.members[i];
-              m.on = !m.on;
-              m.pulse = 1.0;
-              playInstrumentVoice(m.inst, m.note);
-              spawnMusicNoteSpark(mx, b.cy - 20, XYLOPHONE_COLORS[i * 2]);
-              if (!G.wonBand && G.members.every(function (k) { return k.on; })) {
-                G.wonBand = true;
-                celebrateWin("Full four-critter band jamming together!");
-              }
-              return;
+        getBox: function (b) {
+          return { x: b.x + 4, y: b.y + 4, w: b.w - 8, h: b.h - 8 };
+        },
+        getMemberPos: function (m, b) {
+          const dx = Math.min(118, b.w * 0.28);
+          const dy = Math.min(112, b.h * 0.23);
+          return {
+            x: b.cx + m.col * dx,
+            y: b.cy + 10 + m.row * dy
+          };
+        },
+        ensureSandBuffer: function (box) {
+          const wantW = 280;
+          const wantH = clamp(Math.round(280 * (box.h / Math.max(1, box.w))), 190, 480);
+          if (G.sandCv && Math.abs(G.sh - wantH) <= 18) return;
+          G.sw = wantW; G.sh = wantH;
+          G.height = new Float32Array(wantW * wantH);
+          G.disturbed = new Float32Array(wantW * wantH);
+          G.baseGrain = new Float32Array(wantW * wantH);
+          G.sandCv = document.createElement("canvas");
+          G.sandCv.width = wantW; G.sandCv.height = wantH;
+          G.sandCtx = G.sandCv.getContext("2d");
+          G.sandImg = G.sandCtx.createImageData(wantW, wantH);
+          for (let y = 0; y < wantH; y++) {
+            for (let x = 0; x < wantW; x++) {
+              G.baseGrain[y * wantW + x] = sandGrainHash(x, y) * 10.5 + sandGrainHash(x * 3, y * 3) * 4.5;
             }
           }
+          this.clearSand();
         },
+        clearSand: function () {
+          if (!G.sandImg) return;
+          G.height.fill(0);
+          G.disturbed.fill(0);
+          G.sandImg.data.fill(0);
+          G.sandCtx.putImageData(G.sandImg, 0, 0);
+        },
+        carveSand: function (x0, y0, x1, y1, box) {
+          if (G.waveU >= 0) return;
+          this.ensureSandBuffer(box);
+          const W = G.sw, H = G.sh, h = G.height, d = G.sandImg.data, bg = G.baseGrain;
+          const ax = ((x0 - box.x) / box.w) * W, ay = ((y0 - box.y) / box.h) * H;
+          const cx = ((x1 - box.x) / box.w) * W, cy = ((y1 - box.y) / box.h) * H;
+          const innerR = 8.5, outerR = 14.2;
+          const ix0 = Math.max(2, Math.floor(Math.min(ax, cx) - outerR - 2));
+          const ix1 = Math.min(W - 3, Math.ceil(Math.max(ax, cx) + outerR + 2));
+          const iy0 = Math.max(2, Math.floor(Math.min(ay, cy) - outerR - 2));
+          const iy1 = Math.min(H - 3, Math.ceil(Math.max(ay, cy) + outerR + 2));
+          if (ix1 < ix0 || iy1 < iy0) return;
+
+          for (let yy = iy0; yy <= iy1; yy++) {
+            for (let xx = ix0; xx <= ix1; xx++) {
+              const dSeg = pointToSegDist(xx, yy, ax, ay, cx, cy);
+              if (dSeg >= outerR) continue;
+              const idx = yy * W + xx;
+              G.disturbed[idx] = Math.max(G.disturbed[idx], clamp((outerR - dSeg) / (outerR * 0.28), 0, 1));
+              if (dSeg < innerR) {
+                const u = dSeg / innerR;
+                h[idx] = Math.min(h[idx], -0.92 * Math.cos(u * Math.PI * 0.5));
+              } else if (h[idx] > -0.10) {
+                const bu = (dSeg - innerR) / (outerR - innerR);
+                h[idx] = clamp(Math.max(h[idx], 0.32 * Math.sin(bu * Math.PI)), -1.05, 0.68);
+              }
+            }
+          }
+          const sx0 = clamp(ix0 - 2, 1, W - 2), sx1 = clamp(ix1 + 2, 1, W - 2);
+          const sy0 = clamp(iy0 - 2, 1, H - 2), sy1 = clamp(iy1 + 2, 1, H - 2);
+          for (let y = sy0; y <= sy1; y++) {
+            for (let x = sx0; x <= sx1; x++) {
+              const idx = y * W + x;
+              const act = G.disturbed[idx];
+              const p = idx * 4;
+              if (act < 0.02) { d[p + 3] = 0; continue; }
+              const hv = h[idx];
+              const sun = clamp((-(h[idx + 1] - h[idx - 1]) * 2.8 - (h[idx + W] - h[idx - W]) * 2.8) * 66, -60, 64);
+              const wet = clamp(-hv, 0, 1.0), berm = Math.max(0, hv), gr = bg[idx];
+              d[p]     = clamp(Math.round(232 - wet * 48 + berm * 24 + sun + gr), 116, 255);
+              d[p + 1] = clamp(Math.round(198 - wet * 52 + berm * 21 + sun * 0.88 + gr * 0.90), 90, 248);
+              d[p + 2] = clamp(Math.round(144 - wet * 44 + berm * 16 + sun * 0.72 + gr * 0.75), 56, 214);
+              d[p + 3] = Math.round(act * 240);
+            }
+          }
+          G.sandCtx.putImageData(G.sandImg, 0, 0, sx0, sy0, sx1 - sx0 + 1, sy1 - sy0 + 1);
+          TactileEngine.sandDig(Math.max(3, dist(x0, y0, x1, y1)), 0.36, false);
+          for (let g = 0; g < 2; g++) {
+            G.grains.push({
+              x: x1 + (Math.random() - 0.5) * 16, y: y1 + (Math.random() - 0.5) * 16,
+              vx: (Math.random() - 0.5) * 75, vy: -26 - Math.random() * 48, life: 0.42
+            });
+          }
+        },
+        toggleCritter: function (i, b) {
+          const m = G.members[i];
+          if (!m) return;
+          const pt = this.getMemberPos(m, b);
+          m.on = !m.on;
+          m.pulse = 1.0;
+          playInstrumentVoice(m.inst, m.note);
+          spawnMusicNoteSpark(pt.x, pt.y - 26, XYLOPHONE_COLORS[i * 2]);
+          if (!G.wonBand && G.members.every(function (k) { return k.on; })) {
+            G.wonBand = true;
+            celebrateWin("Full four-critter band jamming together!");
+          }
+        },
+        down: function (x, y, b) {
+          const box = this.getBox(b);
+          const btnX = b.x + b.w - 42, btnY = b.y + b.h - 46;
+          if (dist(x, y, btnX, btnY) < 36) {
+            G.waveU = 0;
+            playOceanWaveWashSound();
+            return;
+          }
+          G.downX = x; G.downY = y;
+          G.lastX = x; G.lastY = y;
+          G.movedDist = 0;
+          G.downMemberIdx = -1;
+          for (let i = 0; i < G.members.length; i++) {
+            const pt = this.getMemberPos(G.members[i], b);
+            if (dist(x, y, pt.x, pt.y) < 54) {
+              G.downMemberIdx = i;
+              break;
+            }
+          }
+          G.drawingSand = true;
+          if (G.downMemberIdx < 0) {
+            this.carveSand(x, y, x + 0.4, y + 0.4, box);
+          }
+        },
+        move: function (x, y, b) {
+          if (!G.drawingSand) return;
+          const box = this.getBox(b);
+          const step = dist(x, y, G.lastX, G.lastY);
+          G.movedDist += step;
+          if (G.downMemberIdx >= 0 && G.movedDist < 14) return;
+          // Once dragging across the sand, draw freely even if stroke started near a critter!
+          this.carveSand(G.lastX, G.lastY, x, y, box);
+          G.lastX = x; G.lastY = y;
+        },
+        up: function (x, y, b) {
+          if (G.drawingSand && G.downMemberIdx >= 0 && G.movedDist < 16) {
+            this.toggleCritter(G.downMemberIdx, b);
+          }
+          G.drawingSand = false;
+          G.downMemberIdx = -1;
+        },
+        tap: function () {},
         render: function (ctx, W, H, dt, now) {
-          const b = renderWorkbenchFrame(ctx, W, H, "woodland");
+          const b = renderWorkbenchFrame(ctx, W, H, "sand");
+          if (!G.members) this.init();
+          const box = this.getBox(b);
+          this.ensureSandBuffer(box);
+
+          // 1. Live Carved Sand Canvas Covering the Full Square Clearing!
+          if (G.sandCv) ctx.drawImage(G.sandCv, box.x, box.y, box.w, box.h);
+
+          // 2. Musical Beat Clock
           G.beatAcc += dt;
           if (G.beatAcc >= 0.42) {
             G.beatAcc -= 0.42;
@@ -22348,31 +23060,72 @@
             });
           }
 
+          // 3. Four Critters Arranged in a 2x2 Square Facing Each Other Across the Open Sand!
+          const self = this;
           G.members.forEach(function (m, i) {
             m.pulse = Math.max(0, m.pulse - dt * 3.2);
-            const mx = lerp(b.x + 62, b.x + b.w - 62, i / 3);
-            const my = b.cy + 34;
-            ctx.fillStyle = m.on ? "#fde047" : "rgba(120, 53, 15, 0.55)";
-            ctx.strokeStyle = "#451a03"; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.ellipse(mx, my + 24, 42, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            const pt = self.getMemberPos(m, b);
+            ctx.save();
+            ctx.fillStyle = m.on ? "rgba(253, 224, 71, 0.78)" : "rgba(120, 53, 15, 0.34)";
+            ctx.strokeStyle = "#451a03"; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 26, 40, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
 
-            const hop = m.pulse * 20;
-            drawSprite(ctx, m.sp, mx, my - 12 - hop, 84, { rot: m.on ? Math.sin(now * 0.012 + i) * 0.12 : 0 });
-            if (!m.on) drawGuideHalo(ctx, mx, my - 8, 42, now);
+            const hop = m.pulse * 18;
+            drawSprite(ctx, m.sp, pt.x, pt.y - 10 - hop, 84, {
+              flipX: Boolean(m.flipX),
+              rot: m.on ? Math.sin(now * 0.012 + i) * 0.11 : 0
+            });
+            if (!m.on && i === 0 && !G.wonBand) drawGuideHalo(ctx, pt.x, pt.y - 6, 42, now);
           });
+
+          // 4. Ocean Wave Sand-Clear Medallion & Wave Wash
+          drawOceanWaveMedallion(ctx, b.x + b.w - 42, b.y + b.h - 46, 25, now);
+          if (G.waveU >= 0) {
+            const prevW = G.waveU;
+            G.waveU += dt * 0.68;
+            renderAwesomeOceanWaveWash(ctx, box, G.waveU, now);
+            if (G.waveU >= 0.52 && prevW < 0.52) this.clearSand();
+            if (G.waveU >= 1) G.waveU = -1;
+          }
+
+          for (let i = G.grains.length - 1; i >= 0; i--) {
+            const gr = G.grains[i];
+            gr.x += gr.vx * dt; gr.y += gr.vy * dt; gr.vy += 260 * dt; gr.life -= dt;
+            if (gr.life <= 0) { G.grains.splice(i, 1); continue; }
+            ctx.fillStyle = "#fef3c7";
+            ctx.beginPath(); ctx.arc(gr.x, gr.y, 1.9, 0, Math.PI * 2); ctx.fill();
+          }
         }
       };
 
             // --- GAME 41: SOAPY BUBBLE-WAND & POPPABLE BUBBLE-ORBIES POND (No Empty Circle + Tap Any Floating Bubble to POP!) ---
       GAME_HANDLERS.bubble_pond = {
-        init: function () { G.bubbles = []; G.growR = 12; G.holding = false; G.made = 0; G.waving = false; G.wandX = 0; G.wandY = 0; G.waveDist = 0; },
+        init: function () {
+          G.bubbles = [];
+          G.growR = 12;
+          G.holding = false;
+          G.holdSec = 0;
+          G.made = 0;
+          G.waving = false;
+          G.wandX = 0;
+          G.wandY = 0;
+          G.waveDist = 0;
+          G.waveSpeed = 0;
+          G.smoothAir = 0;
+          G.peakAir = 0;
+          G.airIdleSec = 0;
+          if (!Sensors.userMutedMic && !Sensors.micActive && typeof ensureMicSensor === "function") {
+            try { ensureMicSensor(false); } catch (_m) {}
+          }
+        },
         popFloatingBubbleAt: function (x, y) {
           for (let i = G.bubbles.length - 1; i >= 0; i--) {
             const bb = G.bubbles[i];
-            if (dist(x, y, bb.x, bb.y) <= bb.r * 1.15) {
+            if (dist(x, y, bb.x, bb.y) <= bb.r * 1.18) {
               G.bubbles.splice(i, 1);
               playSplash();
-              HopFX.spawnSplash(bb.x, bb.y, "#7dd3fc", 10);
+              HopFX.spawnSplash(bb.x, bb.y, "#7dd3fc", Math.round(clamp(bb.r * 0.25, 8, 18)));
               playMarimba(i % 8, 0, 0.25);
               return true;
             }
@@ -22380,101 +23133,184 @@
           return false;
         },
         down: function (x, y, b) {
+          // Ensure mic audio graph is resumed on any touch inside bubble pond!
+          if (!Sensors.userMutedMic) {
+            if (!Sensors.micActive && typeof ensureMicSensor === "function") {
+              try { ensureMicSensor(false); } catch (_em) {}
+            } else if (Sensors.micAC && Sensors.micAC.state === "suspended") {
+              try { Sensors.micAC.resume(); } catch (_mr) {}
+            }
+          }
           if (this.popFloatingBubbleAt(x, y)) return;
+          // Bottom-left breath pill doubles as a hold-to-blow pad (gentle hold = slow giant bubble!)
+          if (x < b.x + 175 && y > b.y + b.h - 72) {
+            G.holding = true;
+            G.holdSec = 0;
+            return;
+          }
           const wx = G.wandX || b.cx, wy = G.wandY || (b.y + b.h - 68);
-          if (dist(x, y, wx, wy) < 92) {
-            G.waving = true; G.wandX = x; G.wandY = y; G.waveDist = 0;
+          if (dist(x, y, wx, wy) < 96) {
+            G.waving = true;
+            G.wandX = x; G.wandY = y;
+            G.waveDist = 0; G.waveSpeed = 0;
+            return;
           }
           if (!isDragMode()) {
             G.holding = true;
+            G.holdSec = 0;
           }
         },
         move: function (x, y) {
           if (G.waving) {
             const d = dist(x, y, G.wandX, G.wandY);
             G.wandX = x; G.wandY = y;
+            G.waveSpeed = lerp(G.waveSpeed || 0, d * 60, 0.35);
             G.waveDist += d;
-            G.growR = Math.min(48, 16 + G.waveDist * 0.35);
-            if (G.waveDist > 80) {
+            // Slower wand wave stretches a HUGE bubble (up to 84px); fast whip snaps off small bubbles (~22px)!
+            const fastNorm = clamp((G.waveSpeed - 140) / 780, 0, 1);
+            const targetMaxR = lerp(84, 23, fastNorm);
+            G.growR = Math.min(targetMaxR, (G.growR || 14) + d * lerp(0.55, 0.24, fastNorm));
+            if (G.growR >= targetMaxR - 1) {
               G.waveDist = 0;
-              this.releaseBubble(x, y);
+              this.releaseBubble(x, y, fastNorm);
             }
           }
         },
         up: function (x, y, b) {
           if (G.waving) {
-            if (G.growR > 18) this.releaseBubble(G.wandX, G.wandY);
-            G.waving = false; G.wandX = 0; G.wandY = 0;
+            if (G.growR > 18) this.releaseBubble(G.wandX, G.wandY, clamp((G.waveSpeed - 140) / 780, 0, 1));
+            G.waving = false; G.wandX = 0; G.wandY = 0; G.waveSpeed = 0;
           }
           if (G.holding) {
             G.holding = false;
-            this.releaseBubble(b.cx, b.y + b.h - 68);
+            if (G.growR > 16) this.releaseBubble(b.cx, b.y + b.h - 68, 0.15);
           }
         },
         tap: function (x, y, b) {
           if (this.popFloatingBubbleAt(x, y)) return;
           if (isDragMode()) { nudgeDragHint(); return; }
-          G.growR = 38;
-          this.releaseBubble(b.cx, b.y + b.h - 68);
+          if (G.growR <= 16) {
+            G.growR = 30;
+            this.releaseBubble(b.cx, b.y + b.h - 68, 0.55);
+          }
         },
-        releaseBubble: function (bx, by) {
-          if (G.bubbles.length > 16) G.bubbles.shift();
+        releaseBubble: function (bx, by, speedNorm) {
+          const sp = clamp(speedNorm || 0, 0, 1);
+          const rad = clamp(G.growR || 34, 18, 92);
+          if (G.bubbles.length > 22) G.bubbles.shift();
           G.bubbles.push({
-            x: bx, y: by - 14,
-            r: Math.max(28, G.growR || 36),
-            vx: (Math.random() - 0.5) * 44,
-            vy: -48 - Math.random() * 28,
+            x: bx + (Math.random() - 0.5) * (10 + sp * 18),
+            y: by - 14 - rad * 0.35,
+            r: rad,
+            vx: (Math.random() - 0.5) * (32 + sp * 68),
+            // Big slow-blown bubbles float lazily & majestically; tiny fast-blown bubbles zip upward!
+            vy: -lerp(30, 86, clamp((90 - rad) / 70, 0, 1)) - Math.random() * 18,
+            wobPh: Math.random() * 6.28,
             th: NUM_ORB_THEMES[G.made % NUM_ORB_THEMES.length]
           });
-          G.growR = 12; G.made++; playMarimba((G.made * 2) % 8, 0, 0.22);
-          if (G.made >= 5) { G.made = 0; celebrateWin("Pop and blow shimmering Bubble-Orbies!"); }
+          G.growR = 12;
+          G.peakAir = 0;
+          G.made++;
+          playMarimba((G.made * 2) % 8, 0, 0.20);
+          if (G.made >= 6) { G.made = 0; celebrateWin("Pop and blow shimmering Bubble-Orbies!"); }
         },
         render: function (ctx, W, H, dt, now) {
-          const b = renderWorkbenchFrame(ctx, W, H, true);
-          const blow = getEffBlow();
-          const blowing = blow > 0.08 || G.holding || G.waving;
+          const b = renderWorkbenchFrame(ctx, W, H, "pond");
+          const rawMicBlow = getEffBlow();
+          // Gentle hold on screen simulates a slow, steady 0.22 breath so holding inflates a giant bubble too!
+          if (G.holding) G.holdSec = (G.holdSec || 0) + dt;
+          const air = Math.max(rawMicBlow, G.holding ? 0.20 : 0);
+          G.smoothAir = lerp(G.smoothAir || 0, air, air > (G.smoothAir || 0) ? 0.32 : 0.22);
+          const blowing = air > 0.045 || G.waving;
 
-          // Orbie Holding the Soapy Bubble Wand Right in Front of Her Puffing Cheeks!
           const wx = (G.waving && G.wandX) ? G.wandX : b.cx;
           const wy = (G.waving && G.wandY) ? G.wandY : (b.y + b.h - 68);
           drawCastOrbie(ctx, {
-            x: b.cx - 66, y: b.y + b.h - 58 + Math.sin(now * 0.003) * 4, r: 34,
+            x: b.cx - 72, y: b.y + b.h - 58 + Math.sin(now * 0.003) * 4, r: 34,
             theme: "hero", useHeroFace: true, now: now,
             face: { mouth: blowing ? "puff" : "big_smile", gazeX: 5 }
           });
 
-          if (blowing && !G.waving) {
-            G.growR = Math.min(54, (G.growR || 14) + dt * (38 + blow * 55));
-            if (G.growR >= 50) this.releaseBubble(wx, wy);
+          // REAL SOAP-FILM BREATH PHYSICS:
+          // - Slow, gentle breath (air ~ 0.05..0.34): stretches a HUGE giant bubble up to 88px radius!
+          // - Fast, hard blow (air ~ 0.62..1.0+): snaps off a rapid stream of small 20..32px bubbles!
+          if (air > 0.045 && !G.waving) {
+            G.airIdleSec = 0;
+            G.peakAir = Math.max(G.peakAir || 0, G.smoothAir);
+            const fastNorm = clamp((G.smoothAir - 0.16) / 0.66, 0, 1);
+            const detachR = lerp(88, 21, Math.pow(fastNorm, 0.85));
+            const growRate = lerp(34, 145, fastNorm);
+            G.growR = Math.min(90, (G.growR || 12) + dt * growRate);
+            if (G.growR >= detachR) {
+              this.releaseBubble(wx, wy, fastNorm);
+            }
+          } else if (!G.waving && G.growR > 18) {
+            // When the child finishes a slow breath, float the bubble they just inflated right off the wand!
+            G.airIdleSec = (G.airIdleSec || 0) + dt;
+            if (G.airIdleSec > 0.16) {
+              const fn = clamp(((G.peakAir || 0.2) - 0.16) / 0.66, 0, 1);
+              this.releaseBubble(wx, wy, fn);
+              G.airIdleSec = 0;
+            }
           }
 
           for (let i = G.bubbles.length - 1; i >= 0; i--) {
             const bb = G.bubbles[i];
-            bb.x += (bb.vx + Math.sin(now * 0.002 + i) * 14) * dt;
+            bb.x += (bb.vx + Math.sin(now * 0.0022 + bb.wobPh) * 16) * dt;
             bb.y += bb.vy * dt;
-            if (bb.y < b.y - 60) { G.bubbles.splice(i, 1); continue; }
-            drawCastOrbie(ctx, { x: bb.x, y: bb.y, r: bb.r * 0.55, theme: bb.th, bodyAlpha: 0.80, seed: 800 + i, now: now, shadow: false, auraAlpha: 0, face: { happyArcs: true } });
+            if (bb.y < b.y - bb.r - 40) { G.bubbles.splice(i, 1); continue; }
+            const wobX = 1 + Math.sin(now * 0.005 + bb.wobPh) * 0.04;
+            drawCastOrbie(ctx, { x: bb.x, y: bb.y, r: bb.r * 0.54, scaleX: wobX, theme: bb.th, bodyAlpha: 0.78, seed: 800 + i, now: now, shadow: false, auraAlpha: 0, face: { happyArcs: true } });
             drawIridescentBubble(ctx, bb.x, bb.y, bb.r);
           }
 
-          // Sculpted Wooden Bubble-Dip Cup + Iridescent Soap-Film Wand (NEVER a Plain Empty Yellow Circle!)
+          // Soapy Bubble Wand
           ctx.save();
-          // Ribbed pink/wooden wand handle
           ctx.fillStyle = "#f43f5e"; ctx.strokeStyle = "#881337"; ctx.lineWidth = 3;
           roundRect(ctx, wx - 6, wy + 24, 12, 42, 6); ctx.fill(); ctx.stroke();
-          // Shimmering rainbow soap film stretched across the wand eyelet + swelling baby bubble!
           drawIridescentBubble(ctx, wx, wy, 28);
           ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 5.5;
           ctx.beginPath(); ctx.arc(wx, wy, 28, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
 
           if (G.growR > 14) {
-            drawCastOrbie(ctx, { x: wx, y: wy - 4, r: G.growR * 0.52, theme: "ice", bodyAlpha: 0.76, now: now, shadow: false, auraAlpha: 0 });
-            drawIridescentBubble(ctx, wx, wy - 4, G.growR);
+            const swellY = wy - 4 - Math.max(0, G.growR - 26) * 0.65;
+            drawCastOrbie(ctx, { x: wx, y: swellY, r: G.growR * 0.52, theme: "ice", bodyAlpha: 0.76, now: now, shadow: false, auraAlpha: 0 });
+            drawIridescentBubble(ctx, wx, swellY, G.growR);
           }
 
-          if (isDragMode()) { if (!G.waving) drawScrubCue(ctx, wx - 48, wy - 10, wx + 48, wy - 36, now); }
-          else drawGuideHalo(ctx, wx, wy, 38, now);
+          // Live Breath Airflow Meter in Bottom-Left (visual feedback showing slow gentle breath vs fast blow!)
+          const meterX = b.x + 14, meterY = b.y + b.h - 42, meterW = 122, meterH = 28;
+          ctx.save();
+          ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+          ctx.strokeStyle = blowing ? "#38bdf8" : "#f59e0b";
+          ctx.lineWidth = 2.4;
+          roundRect(ctx, meterX, meterY, meterW, meterH, 14);
+          ctx.fill(); ctx.stroke();
+          const fillFrac = clamp(G.smoothAir, 0, 1);
+          if (fillFrac > 0.02) {
+            const mg = ctx.createLinearGradient(meterX + 30, 0, meterX + meterW - 8, 0);
+            mg.addColorStop(0, "#34d399"); // Green slow-breath zone = GIANT bubbles!
+            mg.addColorStop(0.55, "#38bdf8");
+            mg.addColorStop(1, "#fbbf24");
+            ctx.fillStyle = mg;
+            roundRect(ctx, meterX + 30, meterY + 6, (meterW - 38) * fillFrac, meterH - 12, 8);
+            ctx.fill();
+          }
+          ctx.font = "15px sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("💨", meterX + 16, meterY + meterH * 0.5 + 1);
+          if (fillFrac <= 0.02) {
+            ctx.strokeStyle = "rgba(226, 232, 240, 0.55)"; ctx.lineWidth = 2; ctx.lineCap = "round";
+            [0, 1, 2].forEach(function (li) {
+              const ly = meterY + 8 + li * 6;
+              ctx.beginPath(); ctx.moveTo(meterX + 34, ly); ctx.lineTo(meterX + meterW - (16 + (li % 2) * 12), ly); ctx.stroke();
+            });
+          }
+          ctx.restore();
+
+          if (isDragMode()) { if (!G.waving && G.bubbles.length === 0) drawScrubCue(ctx, wx - 48, wy - 10, wx + 48, wy - 36, now); }
+          else if (G.bubbles.length === 0 && !blowing) drawGuideHalo(ctx, wx, wy, 38, now);
         }
       };
 
@@ -23168,9 +24004,9 @@
             speakOrbie("Trace " + (gl.label || gl.snd) + "!");
             return;
           }
-          // Natural shoreline water corner in top-right washes the sand clean
+          // Natural shoreline Ocean Wave medallion in top-right washes the sand clean
           if (dist(x, y, b.x + b.w - 38, b.y + 36) < 42) {
-            G.waveU = 0; playSplash(); return;
+            G.waveU = 0; playOceanWaveWashSound(); return;
           }
           if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
             G.drawing = true; G.lastX = x; G.lastY = y;
@@ -23229,30 +24065,12 @@
             ctx.restore();
           }
 
-          // Lacy Foamy Ocean Wave Wash Smoothing the Sand Clearing!
+          // Awesome Curling Shoreline Wave Wash Smoothing the Sand Clearing!
           if (G.waveU >= 0) {
-            G.waveU += dt * 0.95;
-            const reach = Math.sin(Math.min(1, G.waveU) * Math.PI);
-            const wy = lerp(box.y - 30, box.y + box.h + 40, reach);
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(box.x - 20, box.y - 20);
-            ctx.lineTo(box.x + box.w + 20, box.y - 20);
-            ctx.lineTo(box.x + box.w + 20, wy);
-            for (let sx = box.x + box.w + 20; sx >= box.x - 20; sx -= 28) {
-              const scallop = Math.sin(sx * 0.045 + now * 0.008) * 11;
-              ctx.lineTo(sx, wy + scallop);
-            }
-            ctx.closePath();
-            const wg = ctx.createLinearGradient(0, box.y, 0, Math.max(box.y + 10, wy + 12));
-            wg.addColorStop(0, "rgba(14, 116, 144, 0.32)");
-            wg.addColorStop(0.75, "rgba(56, 189, 248, 0.48)");
-            wg.addColorStop(0.94, "rgba(224, 242, 254, 0.82)");
-            wg.addColorStop(1, "rgba(255, 255, 255, 0.95)");
-            ctx.fillStyle = wg; ctx.fill();
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.90)"; ctx.lineWidth = 4.5; ctx.stroke();
-            ctx.restore();
-            if (G.waveU >= 0.5 && G.waveU - dt * 0.95 < 0.5) this.resetSand();
+            const prevW = G.waveU;
+            G.waveU += dt * 0.68;
+            renderAwesomeOceanWaveWash(ctx, box, G.waveU, now);
+            if (G.waveU >= 0.52 && prevW < 0.52) this.resetSand();
             if (G.waveU >= 1) G.waveU = -1;
           }
 
@@ -23916,7 +24734,7 @@
           const box = { x: b.x + 6, y: b.y + 6, w: b.w - 12, h: b.h - 12 };
           const btnY = (stageH > stageW * 1.04) ? (b.y + b.h - 54) : (b.y + b.h - 42);
           if (dist(x, y, b.x + b.w - 46, btnY) < 46) {
-            G.washU = 0; playSplash(); return;
+            G.washU = 0; playOceanWaveWashSound(); return;
           }
           G.sculpting = true;
           G.lastX = x; G.lastY = y;
@@ -23932,7 +24750,7 @@
         tap: function (x, y, b) {
           const box = { x: b.x + 6, y: b.y + 6, w: b.w - 12, h: b.h - 12 };
           const btnY = (stageH > stageW * 1.04) ? (b.y + b.h - 54) : (b.y + b.h - 42);
-          if (dist(x, y, b.x + b.w - 46, btnY) < 46) { G.washU = 0; playSplash(); return; }
+          if (dist(x, y, b.x + b.w - 46, btnY) < 46) { G.washU = 0; playOceanWaveWashSound(); return; }
           this.sculptSandSegment(x, y, x + 0.4, y + 0.4, box);
         },
         render: function (ctx, W, H, dt, now) {
@@ -23977,17 +24795,12 @@
           // Render Continuous 3D Normal-Shaded Granular Sand Dunes!
           if (G.hillCv) ctx.drawImage(G.hillCv, box.x, box.y, box.w, box.h);
 
-          // Shimmering Water Sheet Washing Hills Flat When Pitcher Pressed
+          // Awesome Shoreline Wave Washing Sand Hills Smooth!
           if (G.washU >= 0) {
-            G.washU += dt * 1.05;
-            const wy = lerp(box.y - 20, box.y + box.h + 30, Math.sin(Math.min(1, G.washU) * Math.PI));
-            const wg = ctx.createLinearGradient(0, box.y, 0, Math.max(box.y + 10, wy));
-            wg.addColorStop(0, "rgba(56, 189, 248, 0.28)");
-            wg.addColorStop(0.85, "rgba(186, 230, 253, 0.55)");
-            wg.addColorStop(1, "rgba(255, 255, 255, 0.92)");
-            ctx.fillStyle = wg;
-            ctx.fillRect(box.x, box.y, box.w, Math.max(0, wy - box.y));
-            if (G.washU >= 0.5 && G.washU - dt * 1.05 < 0.5) this.clearHills();
+            const prevWash = G.washU;
+            G.washU += dt * 0.68;
+            renderAwesomeOceanWaveWash(ctx, box, G.washU, now);
+            if (G.washU >= 0.52 && prevWash < 0.52) this.clearHills();
             if (G.washU >= 1) G.washU = -1;
           }
 
@@ -24145,18 +24958,10 @@
             }
           }
 
-          // Tactile Gouache Water-Pitcher Smooth-Sand Medallion
+          // Curling Ocean Wave Smooth-Sand Medallion (Replaces Milk Pitcher!)
           const bxBtn = b.x + b.w - 46;
           const byBtn = (H > W * 1.04) ? (b.y + b.h - 54) : (b.y + b.h - 42);
-          ctx.save();
-          ctx.fillStyle = "rgba(30, 16, 4, 0.26)";
-          ctx.beginPath(); ctx.arc(bxBtn + 2, byBtn + 4, 30, 0, Math.PI * 2); ctx.fill();
-          const wgBtn = ctx.createRadialGradient(bxBtn - 8, byBtn - 8, 3, bxBtn, byBtn, 30);
-          wgBtn.addColorStop(0, "#e0f2fe"); wgBtn.addColorStop(0.65, "#38bdf8"); wgBtn.addColorStop(1, "#0369a1");
-          ctx.fillStyle = wgBtn; ctx.strokeStyle = "#fffbeb"; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(bxBtn, byBtn, 28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          drawSprite(ctx, "prop_pitcher", bxBtn, byBtn, 40, { shadow: false, rot: -0.32 });
-          ctx.restore();
+          drawOceanWaveMedallion(ctx, bxBtn, byBtn, 29, now);
 
           if (G.totalSculpted < 2 && !G.sculpting) {
             if (G.orientPortrait) drawDragCue(ctx, b.cx - 58, b.cy, b.cx + 58, b.cy, now);
@@ -24387,98 +25192,117 @@
       GAME_HANDLERS.sticks_and_rocks = {
         init: function () {
           const saved = StudioMemory.getPlacement("sticks_and_rocks");
-          if (saved && Array.isArray(saved.placed) && saved.placed.length > 0) {
-            G.groundIdx = saved.groundIdx || 0;
-            G.goal = saved.goal || Math.max(3, saved.placed.length);
-            G.placed = saved.placed;
-            G.loose = saved.loose || [];
+          if (saved && Array.isArray(saved.pieces) && saved.pieces.length >= 6) {
+            G.groundIdx = clamp(Number(saved.groundIdx) || 0, 0, NATURE_GROUNDS.length - 1);
+            G.pieces = saved.pieces.map(function (p) {
+              return {
+                isStick: Boolean(p.isStick),
+                u: clamp(Number(p.u) || 0.5, 0.08, 0.92),
+                v: clamp(Number(p.v) || 0.5, 0.16, 0.90),
+                rot: Number(p.rot) || 0,
+                sz: Number(p.sz) || (p.isStick ? 78 : 58)
+              };
+            });
+            G.heldIdx = -1;
             return;
           }
-          G.groundIdx = -1;
-          this.nextRound();
+          G.groundIdx = 0;
+          this.scatterFreshLooseParts();
         },
-        nextRound: function () {
-          G.groundIdx = ((G.groundIdx === undefined ? -1 : G.groundIdx) + 1) % NATURE_GROUNDS.length;
-          G.goal = 2 + Math.floor(Math.random() * (state.childAge <= 3 ? 3 : 5));
-          G.placed = [];
-          G.loose = [];
-          const base = Math.random() * Math.PI * 2;
-          const totalLoose = G.goal + 2;
-          for (let i = 0; i < totalLoose; i++) {
-            const ang = base + (i / totalLoose) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-            G.loose.push({
-              used: false,
-              isStick: i % 2 === 0,
-              ang: ang,
-              rot: (Math.random() - 0.5) * 0.9
+        scatterFreshLooseParts: function () {
+          G.pieces = [];
+          const total = 14;
+          for (let i = 0; i < total; i++) {
+            const isStick = (i % 2 === 0);
+            const ang = (i / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+            const radU = 0.30 + (i % 3) * 0.05;
+            const radV = 0.27 + ((i + 1) % 3) * 0.05;
+            G.pieces.push({
+              isStick: isStick,
+              u: clamp(0.50 + Math.cos(ang) * radU, 0.10, 0.90),
+              v: clamp(0.56 + Math.sin(ang) * radV, 0.20, 0.88),
+              rot: (Math.random() - 0.5) * 1.45,
+              sz: isStick ? (70 + (i % 3) * 9) : (52 + (i % 3) * 7)
             });
           }
+          G.heldIdx = -1;
+          this.persistArrangement();
         },
-        placePiece: function (idx) {
-          const item = (typeof idx === "number" && G.loose[idx] && !G.loose[idx].used)
-            ? G.loose[idx]
-            : G.loose.find(function (l) { return !l.used; });
-          if (!item || G.placed.length >= G.goal) return;
-          item.used = true;
-          G.placed.push({ isStick: item.isStick });
-          const cnt = G.placed.length;
-          if (item.isStick) playWoodClack(0.9 + cnt * 0.1);
-          else TactileEngine.tapThud("rock");
-          playMarimba(cnt, 0, 0.28);
-          StudioMemory.setPlacement("sticks_and_rocks", { groundIdx: G.groundIdx, goal: G.goal, placed: G.placed, loose: G.loose });
-          if (cnt >= G.goal) {
-            const gr = NATURE_GROUNDS[G.groundIdx];
-            celebrateWin(cnt + " sticks and rocks arranged on the " + gr.name + "—saved right here for your next visit!");
-          } else {
-            speakOrbie(String(cnt));
-          }
+        persistArrangement: function () {
+          if (!Array.isArray(G.pieces)) return;
+          StudioMemory.setPlacement("sticks_and_rocks", {
+            groundIdx: G.groundIdx || 0,
+            pieces: G.pieces.map(function (p) {
+              return { isStick: p.isStick, u: +p.u.toFixed(4), v: +p.v.toFixed(4), rot: +p.rot.toFixed(3), sz: p.sz };
+            })
+          });
         },
-        getLoosePos: function (it, b) {
-          const rx = Math.min(b.w * 0.39, 260), ry = Math.min(b.h * 0.36, 175);
-          return {
-            x: clamp(b.cx + Math.cos(it.ang) * rx, b.x + 48, b.x + b.w - 48),
-            y: clamp(b.cy + 16 + Math.sin(it.ang) * ry, b.y + 62, b.y + b.h - 46)
-          };
-        },
-        tap: function (x, y, b) {
-          if (dist(x, y, b.x + b.w - 36, b.y + 28) < 28) {
-            StudioMemory.clearPlacement("sticks_and_rocks");
-            this.nextRound();
+        down: function (x, y, b) {
+          // Optional corner re-scatter button ONLY if kid explicitly taps it
+          if (dist(x, y, b.x + b.w - 36, b.y + 28) < 26) {
+            this.scatterFreshLooseParts();
             playWoodClack(1.15);
             return;
           }
+          // Ground texture medallions (Clover / Soil / Sand) — keeps their exact stick & rock arrangement in place!
           for (let g = 0; g < 3; g++) {
             const gx = b.cx + (g - 1) * 68, gy = b.y + 26;
             if (dist(x, y, gx, gy) < 28) {
               G.groundIdx = g;
-              StudioMemory.setPlacement("sticks_and_rocks", { groundIdx: G.groundIdx, goal: G.goal, placed: G.placed, loose: G.loose });
-              playWoodClack(1.1);
+              this.persistArrangement();
+              playWoodClack(1.08);
               return;
             }
           }
-          if (isDragMode()) { nudgeDragHint(); return; }
-          for (let i = 0; i < G.loose.length; i++) {
-            const it = G.loose[i];
-            if (it.used || it.flying) continue;
-            const pt = this.getLoosePos(it, b);
-            if (dist(x, y, pt.x, pt.y) < 58) {
-              it.flying = true;
-              HopFX.launch({
-                tag: "stick_hop", fromX: pt.x, fromY: pt.y, toX: b.cx, toY: b.cy + 18, arcH: 85, dur: 0.38, spin: 0.55,
-                drawFn: function (c, ox, oy) {
-                  if (it.isStick) drawWoodlandStick(c, ox, oy, 68, it.rot);
-                  else drawSprite(c, "spr_riverstone", ox, oy, 56, { shadow: false });
-                },
-                onArrive: function () { it.flying = false; GAME_HANDLERS.sticks_and_rocks.placePiece(i); }
-              });
-              return;
+          // Grab ANY stick or rock directly to move & arrange freely anywhere!
+          let bestIdx = -1, bestD = 56;
+          for (let i = G.pieces.length - 1; i >= 0; i--) {
+            const p = G.pieces[i];
+            const px = b.x + p.u * b.w, py = b.y + p.v * b.h;
+            const d = dist(x, y, px, py);
+            if (d < bestD) {
+              bestD = d;
+              bestIdx = i;
             }
+          }
+          if (bestIdx >= 0) {
+            // Bring grabbed piece to top of stack
+            const picked = G.pieces.splice(bestIdx, 1)[0];
+            G.pieces.push(picked);
+            G.heldIdx = G.pieces.length - 1;
+            G.dragOffX = (b.x + picked.u * b.w) - x;
+            G.dragOffY = (b.y + picked.v * b.h) - y;
+            G.downStartX = x;
+            G.downStartY = y;
+            if (picked.isStick) playWoodClack(1.02);
+            else TactileEngine.tapThud("rock");
           }
         },
+        move: function (x, y, b) {
+          if (G.heldIdx < 0 || !G.pieces || !G.pieces[G.heldIdx]) return;
+          const p = G.pieces[G.heldIdx];
+          const nx = clamp(x + (G.dragOffX || 0), b.x + 28, b.x + b.w - 28);
+          const ny = clamp(y + (G.dragOffY || 0), b.y + 62, b.y + b.h - 28);
+          p.u = (nx - b.x) / b.w;
+          p.v = (ny - b.y) / b.h;
+        },
+        up: function (x, y, b) {
+          if (G.heldIdx >= 0 && G.pieces && G.pieces[G.heldIdx]) {
+            const p = G.pieces[G.heldIdx];
+            // A quick gentle tap rotates the stick or rock slightly so kids can angle sticks into forts, letters, or shapes!
+            if (dist(x, y, G.downStartX || x, G.downStartY || y) < 8) {
+              p.rot += 0.36;
+            }
+            if (p.isStick) playWoodClack(0.94);
+            else TactileEngine.tapThud("rock");
+            G.heldIdx = -1;
+            this.persistArrangement();
+          }
+        },
+        tap: function () {},
         render: function (ctx, W, H, dt, now) {
-          if (!G.loose) this.nextRound();
-          const gr = NATURE_GROUNDS[G.groundIdx];
-          // Real Hand-Painted Ground Clearing (Woodland Clover, Feathered Rich Garden Loam, or Golden Beach Sand — Zero Hard Neon Box!)
+          if (!Array.isArray(G.pieces) || !G.pieces.length) this.init();
+          const gr = NATURE_GROUNDS[G.groundIdx || 0];
           const b = renderWorkbenchFrame(ctx, W, H, gr.bgMode);
           if (gr.id === "dirt") {
             ctx.save();
@@ -24491,8 +25315,8 @@
             ctx.restore();
           }
 
-          drawBigActionPedal(ctx, b.x + b.w - 36, b.y + 28, 20, "#fef3c7", "#92400e", "↻", false);
-          // Top 3 Natural Ground Medallions (Clover Leaf / Rich Soil / Warm Sand Shell)
+          // Top 3 Natural Ground Medallions (Clover / Soil / Sand) + Subtle Re-Scatter Button
+          drawBigActionPedal(ctx, b.x + b.w - 36, b.y + 28, 19, "#fef3c7", "#92400e", "↻", false);
           NATURE_GROUNDS.forEach(function (ng, gi) {
             const gx = b.cx + (gi - 1) * 68, gy = b.y + 26;
             const active = gi === G.groundIdx;
@@ -24509,54 +25333,25 @@
             ctx.restore();
           });
 
-          // Natural Pebble-Ring Counting Clearing + Earth-Orbie
-          const matR = Math.min(108, b.w * 0.25, b.h * 0.26);
-          const cg = ctx.createRadialGradient(b.cx, b.cy + 16, 12, b.cx, b.cy + 16, matR);
-          cg.addColorStop(0, "rgba(255, 251, 235, 0.34)");
-          cg.addColorStop(0.82, "rgba(254, 240, 138, 0.18)");
-          cg.addColorStop(1, "rgba(254, 240, 138, 0)");
-          ctx.fillStyle = cg;
-          ctx.beginPath(); ctx.arc(b.cx, b.cy + 16, matR, 0, Math.PI * 2); ctx.fill();
-          for (let p = 0; p < 14; p++) {
-            const pa = (p / 14) * Math.PI * 2;
-            drawSprite(ctx, "spr_riverstone", b.cx + Math.cos(pa) * matR, b.cy + 16 + Math.sin(pa) * matR, 22, { rot: pa, shadowY: 0.25 });
-          }
-
+          // Companion Blue Orbie Watching Warmly From Top-Left (Zero Bossy Goal Badge, Zero Forced Ring!)
           drawCastOrbie(ctx, {
-            x: b.cx, y: b.cy + 16 - matR - 18, r: 30,
-            theme: gr.orbTheme, badge: G.goal, now: now,
-            face: { happyArcs: G.placed.length >= G.goal }
+            x: b.x + 38, y: b.y + 32, r: 22,
+            theme: "hero", useHeroFace: true, now: now,
+            face: { happyArcs: G.heldIdx >= 0 }
           });
 
-          const span = Math.min(34, (matR * 1.52) / Math.max(2, G.goal));
-          G.placed.forEach(function (pl, idx) {
-            const px = b.cx + (idx - (G.goal - 1) * 0.5) * span;
-            const py = b.cy + 18;
-            if (pl.isStick) drawWoodlandStick(ctx, px, py, 60, Math.PI * 0.48);
-            else drawSprite(ctx, "spr_riverstone", px, py, 46);
-          });
-
-          let firstAvail = null;
-          G.loose.forEach(function (it, idx) {
-            if (it.used || it.flying) return;
-            const pt = GAME_HANDLERS.sticks_and_rocks.getLoosePos(it, b);
-            if (!firstAvail) firstAvail = pt;
-            const pid = "nat_loose_" + idx;
-            const drawIt = function (c, ox, oy) {
-              if (it.isStick) drawWoodlandStick(c, ox, oy, 76, it.rot);
-              else drawSprite(c, "spr_riverstone", ox, oy, 62, { rot: it.rot * 0.4 });
-            };
-            if (!isPieceDragged(pid)) drawIt(ctx, pt.x, pt.y);
-            if (canDragPieces() && G.placed.length < G.goal) {
-              addDragPiece({ id: pid, x: pt.x, y: pt.y, r: 42, payload: idx, drawFn: drawIt });
+          // Render All Freely Arranged Sticks & Smooth River Rocks Exactly Where Placed!
+          G.pieces.forEach(function (p, idx) {
+            const isHeld = (idx === G.heldIdx);
+            const px = b.x + p.u * b.w;
+            const py = b.y + p.v * b.h - (isHeld ? 7 : 0);
+            const sc = isHeld ? 1.07 : 1.0;
+            if (p.isStick) {
+              drawWoodlandStick(ctx, px, py, p.sz * sc, p.rot);
+            } else {
+              drawSprite(ctx, "spr_riverstone", px, py, p.sz * sc, { rot: p.rot });
             }
           });
-
-          if (canDragPieces() && G.placed.length < G.goal) {
-            addDropZone({ id: "nature_clearing", x: b.cx, y: b.cy + 16, r: matR * 1.05, onDrop: function (idx) { GAME_HANDLERS.sticks_and_rocks.placePiece(idx); } });
-          } else if (firstAvail && G.placed.length < G.goal) {
-            drawGuideHalo(ctx, firstAvail.x, firstAvail.y, 44, now);
-          }
         }
       };
 
@@ -24792,8 +25587,63 @@
             G.drops.push({ alive: true, ox: Math.cos(ang) * 92, oy: Math.sin(ang) * 66, vx: 0, vy: 0, r: 18 });
           }
           G.pushing = false;
+          G.wonOnce = false;
+          G.orbiePopped = false;
+          G.popBubbles = [];
+        },
+        popMergedOrbie: function (b) {
+          const rem = G.drops.filter(function (d) { return d.alive; });
+          if (rem.length !== 1 || G.orbiePopped) return false;
+          const orbDrop = rem[0];
+          const cx = b.cx + orbDrop.ox, cy = b.cy + orbDrop.oy;
+          orbDrop.alive = false;
+          G.orbiePopped = true;
+          playSplash();
+          playBoing(true);
+          HopFX.spawnSplash(cx, cy, "#7dd3fc", 18);
+          G.popBubbles = [];
+          const count = 9;
+          for (let i = 0; i < count; i++) {
+            const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+            const spd = 72 + Math.random() * 58;
+            G.popBubbles.push({
+              ox: orbDrop.ox + Math.cos(a) * 10,
+              oy: orbDrop.oy + Math.sin(a) * 10,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              r: 20 + (i % 3) * 5,
+              ph: Math.random() * 6.28,
+              th: NUM_ORB_THEMES[i % NUM_ORB_THEMES.length]
+            });
+          }
+          speakOrbie("Pop! Look at all the bubbles!");
+          return true;
+        },
+        popExtraBubbleAt: function (x, y, b) {
+          if (!G.popBubbles || !G.popBubbles.length) return false;
+          for (let i = G.popBubbles.length - 1; i >= 0; i--) {
+            const bb = G.popBubbles[i];
+            const bx = b.cx + bb.ox, by = b.cy + bb.oy;
+            if (dist(x, y, bx, by) <= bb.r * 1.35) {
+              G.popBubbles.splice(i, 1);
+              playSplash();
+              playMarimba((9 - G.popBubbles.length) % 8, 0, 0.26);
+              HopFX.spawnSplash(bx, by, "#bae6fd", 10);
+              if (G.popBubbles.length === 0) {
+                celebrateWin("Pop, pop, pop! Fresh dewdrops are sparkling on the lily pad!");
+                scheduleGameTimeout(function () {
+                  if (state.activeGameId === "dewdrop_leaf") GAME_HANDLERS.dewdrop_leaf.init();
+                }, 850);
+              }
+              return true;
+            }
+          }
+          return false;
         },
         pushFrom: function (x, y, b) {
+          if (this.popExtraBubbleAt(x, y, b)) return;
+          const rem = G.drops.filter(function (d) { return d.alive; });
+          if (rem.length === 1 && !G.orbiePopped) return;
           G.drops.forEach(function (d) {
             if (!d.alive) return;
             const dx = (b.cx + d.ox) - x, dy = (b.cy + d.oy) - y;
@@ -24806,10 +25656,32 @@
             }
           });
         },
-        down: function (x, y, b) { G.pushing = true; this.pushFrom(x, y, b); },
-        move: function (x, y, b) { if (G.pushing) this.pushFrom(x, y, b); },
+        down: function (x, y, b) {
+          if (this.popExtraBubbleAt(x, y, b)) return;
+          const rem = G.drops.filter(function (d) { return d.alive; });
+          if (rem.length === 1 && !G.orbiePopped) {
+            if (dist(x, y, b.cx + rem[0].ox, b.cy + rem[0].oy) <= Math.max(64, rem[0].r * 1.45)) {
+              this.popMergedOrbie(b);
+              return;
+            }
+          }
+          G.pushing = true;
+          this.pushFrom(x, y, b);
+        },
+        move: function (x, y, b) {
+          if (G.orbiePopped) { this.popExtraBubbleAt(x, y, b); return; }
+          if (G.pushing) this.pushFrom(x, y, b);
+        },
         up: function () { G.pushing = false; },
         tap: function (x, y, b) {
+          if (this.popExtraBubbleAt(x, y, b)) return;
+          const rem = G.drops.filter(function (d) { return d.alive; });
+          if (rem.length === 1 && !G.orbiePopped) {
+            if (dist(x, y, b.cx + rem[0].ox, b.cy + rem[0].oy) <= Math.max(72, rem[0].r * 1.55)) {
+              this.popMergedOrbie(b);
+              return;
+            }
+          }
           G.drops.forEach(function (d) {
             if (d.alive && dist(x, y, b.cx + d.ox, b.cy + d.oy) < 64) {
               d.ox *= 0.45; d.oy *= 0.45; playSplash();
@@ -24818,6 +25690,7 @@
         },
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, "creek");
+          if (!G.drops) this.init();
           const leafRx = Math.min(220, b.w * 0.44), leafRy = Math.min(150, b.h * 0.40);
 
           // Sculpted Botanical Scalloped Lotus Leaf Floating Over Crystal Creek
@@ -24841,7 +25714,6 @@
           ctx.fillStyle = lg; ctx.fill();
           ctx.strokeStyle = "#052e16"; ctx.lineWidth = 3.5; ctx.stroke();
 
-          // Radiating primary & branching botanical veins + pink lotus blossom accent
           ctx.strokeStyle = "rgba(220, 252, 231, 0.52)"; ctx.lineCap = "round";
           for (let v = 0; v < 11; v++) {
             const va = 0.28 + (v / 10) * (Math.PI * 2 - 0.56);
@@ -24859,6 +25731,12 @@
           const tx = getEffTiltX(), ty = getEffTiltY();
           const alive = G.drops.filter(function (d) { return d.alive; });
           alive.forEach(function (d) {
+            if (alive.length === 1) {
+              // Gently settle merged Bubble-Orbie near center of the lotus leaf ready to pop!
+              d.ox = lerp(d.ox, 0, dt * 3.2);
+              d.oy = lerp(d.oy, 0, dt * 3.2);
+              return;
+            }
             d.vx += tx * 210 * dt; d.vy += ty * 210 * dt;
             d.ox += d.vx * dt; d.oy += d.vy * dt;
             d.vx *= 0.93; d.vy *= 0.93;
@@ -24884,9 +25762,11 @@
           rem.forEach(function (d) {
             const dx = b.cx + d.ox, dy = b.cy + d.oy;
             if (rem.length === 1) {
-              drawCastOrbie(ctx, { x: dx, y: dy, r: d.r, theme: "ice", now: now, face: { happyArcs: true } });
+              const wob = 1 + Math.sin(now * 0.007) * 0.05;
+              drawCastOrbie(ctx, { x: dx, y: dy, r: d.r * wob, theme: "hero", useHeroFace: true, now: now, face: { happyArcs: true, mouth: "big_smile" } });
+              drawIridescentBubble(ctx, dx, dy, d.r * 1.12 * wob);
+              drawGuideHalo(ctx, dx, dy, d.r * 1.25, now);
             } else {
-              // Refractive 3D Crystal Water Droplet (Dark crescent shadow + bright green focal caustic + glass lens sheen)
               ctx.save();
               ctx.fillStyle = "rgba(5, 42, 18, 0.34)";
               ctx.beginPath(); ctx.ellipse(dx + 5, dy + 7, d.r * 0.96, d.r * 0.78, 0.2, 0, Math.PI * 2); ctx.fill();
@@ -24908,10 +25788,27 @@
             }
           });
 
-          if (rem.length === 1 && !G.wonOnce) {
+          // Render Poppable Shimmering Bubbles Spawned After Popping Merged Orbie!
+          if (G.popBubbles && G.popBubbles.length) {
+            G.popBubbles.forEach(function (bb, bi) {
+              bb.ox += (bb.vx + Math.sin(now * 0.004 + bb.ph) * 18) * dt;
+              bb.oy += (bb.vy + Math.cos(now * 0.0035 + bb.ph) * 14) * dt;
+              bb.vx *= 0.94;
+              bb.vy *= 0.94;
+              const normB = Math.hypot(bb.ox / (leafRx - 18), bb.oy / (leafRy - 18));
+              if (normB > 1) {
+                bb.ox /= normB; bb.oy /= normB;
+                bb.vx *= -0.55; bb.vy *= -0.55;
+              }
+              const bx = b.cx + bb.ox, by = b.cy + bb.oy;
+              drawIridescentBubble(ctx, bx, by, bb.r * (1 + Math.sin(now * 0.008 + bi) * 0.05));
+            });
+          }
+
+          if (rem.length === 1 && !G.wonOnce && !G.orbiePopped) {
             G.wonOnce = true;
-            celebrateWin("All the sparkling dewdrops merged into Dewdrop-Orbie!");
-            setTimeout(function () { if (state.activeGameId === "dewdrop_leaf") GAME_HANDLERS.dewdrop_leaf.init(); }, 1100);
+            playMarimba(6, 0, 0.28);
+            speakOrbie("Dewdrop Orbie! Tap Orbie to pop into more bubbles!");
           } else if (rem.length > 1 && !G.pushing) {
             drawDragCue(ctx, b.cx + rem[0].ox, b.cy + rem[0].oy, b.cx + rem[1].ox, b.cy + rem[1].oy, now);
           }
@@ -25000,83 +25897,192 @@
       GAME_HANDLERS.firefly_jar = {
         init: function () {
           G.bugs = [];
-          for (let i = 0; i < 8; i++) {
-            G.bugs.push({ u: 0.15 + Math.random() * 0.7, v: 0.16 + Math.random() * 0.55, ph: Math.random() * 6.28, inJar: false });
+          for (let i = 0; i < 10; i++) {
+            G.bugs.push({
+              state: "in_jar", // "in_jar" | "emerging" | "flying" | "returning"
+              u: 0.5,
+              v: 0.78,
+              targetU: 0.14 + (i % 5) * 0.18 + (Math.random() - 0.5) * 0.08,
+              targetV: 0.14 + Math.floor(i / 5) * 0.24 + (Math.random() - 0.5) * 0.09,
+              emergeU: 0,
+              startX: 0,
+              startY: 0,
+              ctrlX: 0,
+              ctrlY: 0,
+              ph: Math.random() * 6.28,
+              offUntil: 0
+            });
           }
-          G.down = false; G.fx = 0; G.fy = 0; G.spd = 0; G.still = 0;
+          G.jarBounce = 0;
+        },
+        getJarPos: function (b) {
+          return { x: b.cx, y: b.y + b.h - 76 };
+        },
+        releaseFromJar: function (b) {
+          const jar = this.getJarPos(b);
+          const inJarList = G.bugs.filter(function (f) { return f.state === "in_jar"; });
+          if (inJarList.length === 0) {
+            // All fireflies are flying free — gentle lantern chime calls them swirling back into the jar mouth so you can release them again!
+            const anyFlying = G.bugs.some(function (f) { return f.state === "flying"; });
+            if (!anyFlying) return;
+            G.jarBounce = 1.0;
+            playSoftMoonCraterChime(4, "med");
+            G.bugs.forEach(function (f, idx) {
+              if (f.state === "flying") {
+                f.state = "returning";
+                f.emergeU = -idx * 0.04;
+                f.startX = b.x + f.u * b.w;
+                f.startY = b.y + f.v * b.h;
+              }
+            });
+            return;
+          }
+          // Release 3 fireflies (or remaining) flying physically UP and OUT of the jar's top opening!
+          G.jarBounce = 1.0;
+          playMarimba((10 - inJarList.length) % 8, 0, 0.26);
+          const batch = inJarList.slice(0, 3);
+          batch.forEach(function (f, bi) {
+            f.state = "emerging";
+            f.emergeU = -bi * 0.14;
+            f.startX = jar.x + (bi - 1) * 7;
+            f.startY = jar.y - 44; // Top mouth rim of the glass jar!
+            const destU = clamp(0.13 + Math.random() * 0.74, 0.12, 0.88);
+            const destV = clamp(0.12 + Math.random() * 0.50, 0.10, 0.62);
+            f.targetU = destU;
+            f.targetV = destV;
+            const destX = b.x + destU * b.w;
+            f.ctrlX = jar.x + (destX - jar.x) * 0.45 + (bi - 1) * 34;
+            f.ctrlY = jar.y - 135 - bi * 18;
+            f.offUntil = 0;
+          });
+          HopFX.spawnSplash(jar.x, jar.y - 46, "#fde047", 8);
+        },
+        touchFireflyAt: function (x, y, b) {
+          const now = performance.now();
+          let hitAny = false;
+          G.bugs.forEach(function (f, i) {
+            if (f.state !== "flying" && f.state !== "emerging") return;
+            const fx = b.x + f.u * b.w, fy = b.y + f.v * b.h;
+            if (dist(x, y, fx, fy) < 42) {
+              // Turn its lantern glow OFF for 1 full second, then automatically turn right back ON!
+              f.offUntil = now + 1000;
+              f.justBlinkedBack = false;
+              hitAny = true;
+              playWoodClack(1.25 + (i % 3) * 0.08);
+            }
+          });
+          return hitAny;
         },
         down: function (x, y, b) {
-          const jarX = b.cx, jarY = b.y + b.h - 74;
-          const inJarCnt = G.bugs.filter(function (f) { return f.inJar; }).length;
-          if (inJarCnt >= 5 && dist(x, y, jarX, jarY) < 76) {
-            celebrateWin("Look at all the glowing fireflies fly free!");
-            this.init(); return;
+          if (this.touchFireflyAt(x, y, b)) return;
+          const jar = this.getJarPos(b);
+          if (dist(x, y, jar.x, jar.y) < 86) {
+            this.releaseFromJar(b);
           }
-          G.down = true; G.fx = x; G.fy = y; G.spd = 150; G.still = 0;
         },
-        move: function (x, y) {
-          if (!G.down) return;
-          const d = dist(x, y, G.fx, G.fy);
-          G.spd = d * 50; if (d > 8) G.still = 0;
-          G.fx = x; G.fy = y;
+        move: function (x, y, b) {
+          this.touchFireflyAt(x, y, b);
         },
-        up: function () { G.down = false; G.still = 0; },
+        up: function () {},
+        tap: function () {},
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, "pond");
-          G.spd = Math.max(0, G.spd - dt * 380);
-          if (G.down && G.spd < 24) G.still += dt; else G.still = 0;
-          const calm = G.down && G.still > 0.55;
+          if (!G.bugs) this.init();
+          G.jarBounce = Math.max(0, (G.jarBounce || 0) - dt * 4.2);
 
-          const jarX = b.cx, jarY = b.y + b.h - 74;
-          drawSprite(ctx, "toy_n_firefly", jarX, jarY, 132, { darkBg: true });
-          drawCastOrbie(ctx, { x: jarX - 96, y: jarY + 12, r: 30, theme: "yellow", now: now, auraAlpha: 0.35 });
+          const jar = this.getJarPos(b);
+          const jSquash = Math.sin(G.jarBounce * Math.PI) * 0.08;
 
-          if (calm) {
-            const ag = ctx.createRadialGradient(G.fx, G.fy, 4, G.fx, G.fy, 68);
-            ag.addColorStop(0, "rgba(253, 224, 71, 0.58)"); ag.addColorStop(1, "rgba(253, 224, 71, 0)");
-            ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(G.fx, G.fy, 68, 0, Math.PI * 2); ctx.fill();
-          }
-
+          // Fireflies still glowing cozily INSIDE the glass jar before being tapped out
           let inJarCnt = 0;
           G.bugs.forEach(function (f, i) {
-            if (f.inJar) {
-              inJarCnt++;
-              const jx = jarX + Math.sin(now * 0.003 + i) * 18, jy = jarY + Math.cos(now * 0.004 + i) * 18;
-              const jg = ctx.createRadialGradient(jx, jy, 1, jx, jy, 14);
-              jg.addColorStop(0, "#ffffff"); jg.addColorStop(0.4, "#fde047"); jg.addColorStop(1, "rgba(253,224,71,0)");
-              ctx.fillStyle = jg; ctx.beginPath(); ctx.arc(jx, jy, 14, 0, Math.PI * 2); ctx.fill();
-              return;
-            }
-            let fx = b.x + f.u * b.w, fy = b.y + f.v * b.h;
-            if (G.down && G.spd > 45 && dist(fx, fy, G.fx, G.fy) < 150) {
-              const a = Math.atan2(fy - G.fy, fx - G.fx);
-              fx += Math.cos(a) * 190 * dt; fy += Math.sin(a) * 190 * dt;
-            } else if (calm) {
-              fx = lerp(fx, G.fx, dt * 1.9); fy = lerp(fy, G.fy, dt * 1.9);
-              if (dist(fx, fy, G.fx, G.fy) < 28) {
-                f.inJar = true; playMarimba(i, 0, 0.25);
-              }
-            } else {
-              fx += Math.sin(now * 0.0018 + f.ph) * 34 * dt;
-              fy += Math.cos(now * 0.0015 + f.ph) * 26 * dt;
-            }
-            f.u = clamp((fx - b.x) / b.w, 0.10, 0.90);
-            f.v = clamp((fy - b.y) / b.h, 0.10, 0.72);
-            const glow = 13 + Math.sin(now * 0.008 + f.ph) * 5;
-            const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, glow * 1.9);
-            fg.addColorStop(0, "#ffffff"); fg.addColorStop(0.32, "#fde047"); fg.addColorStop(1, "rgba(253,224,71,0)");
-            ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(fx, fy, glow * 1.9, 0, Math.PI * 2); ctx.fill();
-            // Delicate fluttering translucent wings + tiny dark beetle head
-            const flap = Math.sin(now * 0.045 + f.ph) * 4;
-            ctx.fillStyle = "rgba(224, 242, 254, 0.65)";
-            ctx.beginPath(); ctx.ellipse(fx - 6, fy - 4 + flap * 0.3, 6, 3, -0.5, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.ellipse(fx + 6, fy - 4 - flap * 0.3, 6, 3, 0.5, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = "#451a03";
-            ctx.beginPath(); ctx.ellipse(fx, fy - 3, 3.2, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+            if (f.state !== "in_jar") return;
+            inJarCnt++;
+            const jx = jar.x + Math.sin(now * 0.0032 + i * 1.3) * 20;
+            const jy = jar.y + 6 + Math.cos(now * 0.0041 + i * 1.7) * 18;
+            const jg = ctx.createRadialGradient(jx, jy, 1, jx, jy, 15);
+            jg.addColorStop(0, "#ffffff");
+            jg.addColorStop(0.42, "#fde047");
+            jg.addColorStop(1, "rgba(253, 224, 71, 0)");
+            ctx.fillStyle = jg;
+            ctx.beginPath(); ctx.arc(jx, jy, 15, 0, Math.PI * 2); ctx.fill();
           });
 
-          if (inJarCnt >= 5) drawGuideHalo(ctx, jarX, jarY, 64, now);
-          else if (!G.down) drawGuideHalo(ctx, b.cx, b.cy - 30, 44, now);
+          drawSprite(ctx, "toy_n_firefly", jar.x, jar.y, 132, {
+            darkBg: true,
+            sx: 1 + jSquash,
+            sy: 1 - jSquash
+          });
+          drawCastOrbie(ctx, { x: jar.x - 96, y: jar.y + 12, r: 30, theme: "hero", useHeroFace: true, now: now, auraAlpha: 0.30 });
+
+          // Step & Render Fireflies Flying Out of Jar Mouth and Drifting Over Twilight Pond!
+          G.bugs.forEach(function (f, i) {
+            if (f.state === "in_jar") return;
+            let fx, fy;
+            if (f.state === "emerging") {
+              f.emergeU += dt * 1.45;
+              if (f.emergeU <= 0) return;
+              const u = clamp(f.emergeU, 0, 1);
+              const om = 1 - u;
+              const endX = b.x + f.targetU * b.w;
+              const endY = b.y + f.targetV * b.h;
+              fx = om * om * f.startX + 2 * om * u * f.ctrlX + u * u * endX;
+              fy = om * om * f.startY + 2 * om * u * f.ctrlY + u * u * endY;
+              f.u = clamp((fx - b.x) / b.w, 0.08, 0.92);
+              f.v = clamp((fy - b.y) / b.h, 0.08, 0.78);
+              if (f.emergeU >= 1) f.state = "flying";
+            } else if (f.state === "returning") {
+              f.emergeU += dt * 1.75;
+              const u = clamp(f.emergeU, 0, 1);
+              const ease = u * u * (3 - 2 * u);
+              fx = lerp(f.startX, jar.x, ease) + Math.sin(u * Math.PI * 2 + i) * 22 * (1 - u);
+              fy = lerp(f.startY, jar.y - 42, ease) - Math.sin(u * Math.PI) * 34;
+              if (f.emergeU >= 1) {
+                f.state = "in_jar";
+                f.offUntil = 0;
+                playSoftMoonCraterChime(i % 6, "tiny");
+                return;
+              }
+            } else {
+              fx = b.x + f.u * b.w + Math.sin(now * 0.0019 + f.ph) * 34 * dt;
+              fy = b.y + f.v * b.h + Math.cos(now * 0.0016 + f.ph * 1.3) * 26 * dt;
+              f.u = clamp((fx - b.x) / b.w, 0.10, 0.90);
+              f.v = clamp((fy - b.y) / b.h, 0.10, 0.68);
+            }
+
+            const isOff = (now < (f.offUntil || 0));
+            if (!isOff && f.offUntil && !f.justBlinkedBack) {
+              f.justBlinkedBack = true;
+              f.offUntil = 0;
+              playSoftMoonCraterChime((i + 2) % 7, "tiny");
+            }
+
+            if (!isOff) {
+              // Warm Breathing Firefly Lantern Glow!
+              const glow = 13 + Math.sin(now * 0.008 + f.ph) * 4.5;
+              const fg = ctx.createRadialGradient(fx, fy + 2, 1, fx, fy + 2, glow * 2.0);
+              fg.addColorStop(0, "#ffffff");
+              fg.addColorStop(0.32, "#fde047");
+              fg.addColorStop(0.68, "rgba(250, 204, 21, 0.32)");
+              fg.addColorStop(1, "rgba(253, 224, 71, 0)");
+              ctx.fillStyle = fg;
+              ctx.beginPath(); ctx.arc(fx, fy + 2, glow * 2.0, 0, Math.PI * 2); ctx.fill();
+            }
+
+            // Delicate fluttering translucent wings + tiny firefly body (still faintly visible during the 1s dark blink!)
+            const flap = Math.sin(now * 0.048 + f.ph) * 4;
+            ctx.fillStyle = isOff ? "rgba(148, 163, 184, 0.40)" : "rgba(224, 242, 254, 0.72)";
+            ctx.beginPath(); ctx.ellipse(fx - 6.5, fy - 4 + flap * 0.3, 6.5, 3.2, -0.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(fx + 6.5, fy - 4 - flap * 0.3, 6.5, 3.2, 0.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#291505";
+            ctx.beginPath(); ctx.ellipse(fx, fy - 2.5, 3.4, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = isOff ? "#475569" : "#fef08a";
+            ctx.beginPath(); ctx.ellipse(fx, fy + 2.5, 3.0, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+          });
+
+          if (inJarCnt > 0) {
+            drawGuideHalo(ctx, jar.x, jar.y - 10, 58, now);
+          }
         }
       };
 
@@ -25109,7 +26115,7 @@
         },
         buildHopsForPower: function (power) {
           // Fling force determines how many times the flat river stone skips: 1 plunk -> 2 -> 3 -> 4 -> 5 -> 6 skips!
-          const count = power < 0.24 ? 1 : (power < 0.42 ? 2 : (power < 0.60 ? 3 : (power < 0.78 ? 4 : (power < 0.91 ? 5 : 6))));
+          const count = power < 0.18 ? 1 : (power < 0.32 ? 2 : (power < 0.47 ? 3 : (power < 0.62 ? 4 : (power < 0.77 ? 5 : (power < 0.90 ? 6 : 7)))));
           const hops = [];
           let weights = 0;
           const ws = [];
@@ -25156,10 +26162,57 @@
           TactileEngine.tapThud("rock");
           playBoing(true);
         },
+        computeAimVector: function (x, y, b, useFlingVelocity) {
+          const pad = this.getPadPos(b), tgt = this.getTargetPos(b);
+          const dragDx = x - G.sx, dragDy = y - G.sy;
+          const dragDist = Math.hypot(dragDx, dragDy);
+          let flingSpeed = 0, vx = dragDx, vy = dragDy;
+          if (useFlingVelocity && G.samples && G.samples.length >= 2) {
+            const s0 = G.samples[0], sN = G.samples[G.samples.length - 1];
+            const dtSec = Math.max(0.016, (sN.t - s0.t) * 0.001);
+            vx = (sN.x - s0.x) / dtSec;
+            vy = (sN.y - s0.y) / dtSec;
+            flingSpeed = Math.hypot(vx, vy);
+          }
+          // Slide direction = true direction of the user's slide/flick (or slingshot pull-back if dragging down-left off bank)
+          let dirX = (useFlingVelocity && flingSpeed > 420) ? (dragDx * 0.55 + (vx / flingSpeed) * dragDist * 0.45) : dragDx;
+          let dirY = (useFlingVelocity && flingSpeed > 420) ? (dragDy * 0.55 + (vy / flingSpeed) * dragDist * 0.45) : dragDy;
+          if (dirY > Math.abs(dirX) * 0.65 && G.sy > b.y + b.h - 140) {
+            // Slingshot pull-back below the bottom-left pad flips forward across the water!
+            dirX = -dirX; dirY = -dirY;
+          }
+          const ang = Math.atan2(dirY, dirX);
+          // Power combines slide distance AND slide speed smoothly from 0.10 (1 short plop) to 1.00 (7 long skips!)
+          const distPower = clamp(dragDist / Math.max(190, Math.min(b.w, b.h) * 0.68), 0, 1);
+          const speedPower = useFlingVelocity ? clamp(flingSpeed / 1550, 0, 1) : distPower;
+          const power = clamp(distPower * 0.54 + speedPower * 0.46, 0.10, 1.0);
+
+          // Raycast max creek travel along THIS exact angle so every direction across the water is truly aimable!
+          const cosA = Math.cos(ang), sinA = Math.sin(ang);
+          let maxRay = Math.hypot(b.w, b.h);
+          if (cosA > 0.02) maxRay = Math.min(maxRay, (b.x + b.w - 30 - pad.x) / cosA);
+          else if (cosA < -0.02) maxRay = Math.min(maxRay, (pad.x - (b.x + 30)) / (-cosA));
+          if (sinA > 0.02) maxRay = Math.min(maxRay, (b.y + b.h - 36 - pad.y) / sinA);
+          else if (sinA < -0.02) maxRay = Math.min(maxRay, (pad.y - (b.y + 42)) / (-sinA));
+          maxRay = Math.max(70, Math.min(maxRay, Math.hypot(b.w, b.h) * 0.92));
+
+          const travel = lerp(54, maxRay, Math.pow(power, 0.85));
+          const ex = clamp(pad.x + cosA * travel, b.x + 28, b.x + b.w - 28);
+          const ey = clamp(pad.y + sinA * travel, b.y + 40, b.y + b.h - 36);
+          const dToBellLine = pointToSegDist(tgt.x, tgt.y, pad.x, pad.y, ex, ey);
+          const hitBell = (dToBellLine < 46 && dist(pad.x, pad.y, ex, ey) >= dist(pad.x, pad.y, tgt.x, tgt.y) - 42);
+          return {
+            ex: hitBell ? tgt.x : ex,
+            ey: hitBell ? tgt.y : ey,
+            power: power,
+            hitBell: hitBell,
+            dragDist: dragDist
+          };
+        },
         down: function (x, y, b) {
           if (G.stone || performance.now() < G.nextReadyAt) return;
           const pad = this.getPadPos(b);
-          if (dist(x, y, pad.x, pad.y) < 118) {
+          if (dist(x, y, pad.x, pad.y) < 165 || y > b.cy) {
             G.pulling = true;
             G.sx = x; G.sy = y; G.px = x; G.py = y;
             G.samples = [{ x: x, y: y, t: performance.now() }];
@@ -25178,57 +26231,22 @@
           if (!G.pulling) return;
           G.pulling = false;
           if (G.stone || performance.now() < G.nextReadyAt) return;
-          const pad = this.getPadPos(b), tgt = this.getTargetPos(b);
-          const dragDx = x - G.sx, dragDy = y - G.sy;
-          const dragDist = Math.hypot(dragDx, dragDy);
-
-          // Compute real finger fling velocity (px/sec) over the final flick window!
           const now = performance.now();
           G.samples.push({ x: x, y: y, t: now });
-          const s0 = G.samples[0];
-          const dtSec = Math.max(0.016, (now - s0.t) * 0.001);
-          const vx = (x - s0.x) / dtSec, vy = (y - s0.y) / dtSec;
-          const flingSpeed = Math.hypot(vx, vy);
-
-          if (dragDist < 14) {
-            if (isDragMode()) {
-              nudgeDragHint();
-              return;
-            }
-            // Gentle 2-skip starter toss on a light tap in Touch Mode (fling harder for 4-6 skips to reach the bell!)
-            const midX = lerp(pad.x, tgt.x, 0.56), midY = lerp(pad.y, tgt.y, 0.56);
-            this.startSkippingThrow(midX, midY, 0.36, false, b);
+          const aim = this.computeAimVector(x, y, b, true);
+          if (aim.dragDist < 12) {
+            const pad = this.getPadPos(b);
+            const tapAng = (dist(x, y, pad.x, pad.y) > 28) ? Math.atan2(y - pad.y, x - pad.x) : -0.78;
+            this.startSkippingThrow(
+              clamp(pad.x + Math.cos(tapAng) * 115, b.x + 32, b.x + b.w - 32),
+              clamp(pad.y + Math.sin(tapAng) * 115, b.y + 42, b.y + b.h - 38),
+              0.20,
+              false,
+              b
+            );
             return;
           }
-
-          // Combine fast wrist flick speed AND pull distance into true 0.14..1.00 throw force!
-          const power = clamp(Math.max(flingSpeed / 1280, dragDist / 235), 0.14, 1.0);
-
-          // Support BOTH forward flick toward the creek AND slingshot pull-back!
-          let dirX = (flingSpeed > 280) ? vx : dragDx;
-          let dirY = (flingSpeed > 280) ? vy : dragDy;
-          const toTgtX = tgt.x - pad.x, toTgtY = tgt.y - pad.y;
-          if (dirX * toTgtX + dirY * toTgtY < -10) {
-            dirX = -dragDx; dirY = -dragDy;
-          }
-          const flickAng = Math.atan2(dirY, dirX);
-          const bellAng = Math.atan2(toTgtY, toTgtX);
-          let angDiff = Math.abs(flickAng - bellAng);
-          if (angDiff > Math.PI) angDiff = Math.PI * 2 - angDiff;
-
-          const maxCreekDist = Math.hypot(toTgtX, toTgtY);
-          const reachFrac = lerp(0.32, 1.0, Math.pow(power, 0.86));
-          const travel = maxCreekDist * reachFrac;
-
-          if (angDiff < 0.52 && power >= 0.78) {
-            this.startSkippingThrow(tgt.x, tgt.y, power, true, b);
-          } else {
-            const useAng = angDiff < 0.44 ? lerp(flickAng, bellAng, 0.55) : flickAng;
-            const ex = clamp(pad.x + Math.cos(useAng) * travel, b.x + 36, b.x + b.w - 36);
-            const ey = clamp(pad.y + Math.sin(useAng) * travel, b.y + 52, b.y + b.h - 52);
-            const hitBell = power >= 0.76 && dist(ex, ey, tgt.x, tgt.y) < 88;
-            this.startSkippingThrow(hitBell ? tgt.x : ex, hitBell ? tgt.y : ey, power, hitBell, b);
-          }
+          this.startSkippingThrow(aim.ex, aim.ey, aim.power, aim.hitBell, b);
         },
         tap: function () {},
         spawnWaterCrown: function (x, y, scale) {
@@ -25270,8 +26288,31 @@
           drawSprite(ctx, "spr_riverstone", pad.x - 36, pad.y + 38, 44, { rot: -0.2 });
           drawSprite(ctx, "spr_riverstone", pad.x - 10, pad.y + 44, 40, { rot: 0.25, flipX: true });
           drawSprite(ctx, "critter_frog", pad.x + 36, pad.y + 32 - frogLift, 82);
+          // Live Aim & Skip-Count Water Ripple Preview While Sliding!
+          if (G.pulling && dist(G.sx, G.sy, G.px, G.py) >= 12) {
+            const aimP = this.computeAimVector(G.px, G.py, b, false);
+            const previewHops = this.buildHopsForPower(aimP.power);
+            const dxP = aimP.ex - pad.x, dyP = aimP.ey - pad.y;
+            const lenP = Math.max(1, Math.hypot(dxP, dyP));
+            const cxP = (pad.x + aimP.ex) * 0.5 + (-dyP / lenP) * Math.min(34, lenP * 0.06);
+            const cyP = (pad.y + aimP.ey) * 0.5 + (dxP / lenP) * Math.min(34, lenP * 0.06);
+            ctx.save();
+            previewHops.forEach(function (hp, hi) {
+              const u = hp.u1;
+              const om = 1 - u;
+              const rx = om * om * pad.x + 2 * om * u * cxP + u * u * aimP.ex;
+              const ry = om * om * pad.y + 2 * om * u * cyP + u * u * aimP.ey;
+              ctx.strokeStyle = aimP.hitBell ? "rgba(253, 224, 71, 0.82)" : "rgba(224, 242, 254, 0.75)";
+              ctx.fillStyle = aimP.hitBell ? "rgba(253, 224, 71, 0.30)" : "rgba(186, 230, 253, 0.25)";
+              ctx.lineWidth = 2.2;
+              const rr = Math.max(7, 15 - hi * 1.3);
+              ctx.beginPath(); ctx.ellipse(rx, ry, rr, rr * 0.48, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            });
+            ctx.restore();
+          }
+
           drawCastOrbie(ctx, {
-            x: pad.x + 96, y: pad.y + 36 - frogLift * 0.6, r: 25, theme: "green", now: now,
+            x: pad.x + 96, y: pad.y + 36 - frogLift * 0.6, r: 25, theme: "hero", useHeroFace: true, now: now,
             face: G.frogHop > 0.1
               ? { happyArcs: true, mouth: "big_smile" }
               : (G.stone
@@ -25746,14 +26787,17 @@
 
       // --- MOON EXPERIENCE 2: NIGHT-SKY MOONBEAM SPOTLIGHT (TRUE PHONICS BLENDING + ANIMATED VECTOR NIGHT CRITTERS!) ---
       // Pure Phonics Respellings so TTS NEVER reads alphabet letter names ("K, A, T" / "H, P")!
+      // Verified 3-Sound CVC Words Powered Directly by Fox's Woodland Sound-Blending Engine!
       const SKY_STAR_WORDS = [
-        { word: "sun",  letters: ["s", "u", "n"],      sounds: ["Sss", "uh", "nnn"],         blendLine: "Sss, uh, nnn. Sun!" },
-        { word: "fan",  letters: ["f", "a", "n"],      sounds: ["Fff", "aa", "nnn"],         blendLine: "Fff, aa, nnn. Fan!" },
-        { word: "mop",  letters: ["m", "o", "p"],      sounds: ["Mmm", "ah", "puh"],         blendLine: "Mmm, ah, puh. Mop!" },
-        { word: "cat",  letters: ["c", "a", "t"],      sounds: ["Kuh", "aa", "tuh"],         blendLine: "Kuh, aa, tuh. Cat!" },
-        { word: "hop",  letters: ["h", "o", "p"],      sounds: ["Huh", "ah", "puh"],         blendLine: "Huh, ah, puh. Hop!" },
-        { word: "bug",  letters: ["b", "u", "g"],      sounds: ["Buh", "uh", "guh"],         blendLine: "Buh, uh, guh. Bug!" },
-        { word: "star", letters: ["s", "t", "a", "r"], sounds: ["Sss", "tuh", "ah", "rrr"],  blendLine: "Sss, tuh, ar. Star!" }
+        { word: "mop", letters: ["m", "o", "p"] },
+        { word: "cat", letters: ["c", "a", "t"] },
+        { word: "hop", letters: ["h", "o", "p"] },
+        { word: "bug", letters: ["b", "u", "g"] },
+        { word: "sun", letters: ["s", "u", "n"] },
+        { word: "fan", letters: ["f", "a", "n"] },
+        { word: "dog", letters: ["d", "o", "g"] },
+        { word: "hat", letters: ["h", "a", "t"] },
+        { word: "pig", letters: ["p", "i", "g"] }
       ];
       const NIGHT_HIDDEN_FRIENDS = [
         { id: "owl",  u: 0.19, v: 0.75, label: "Hoo-hoo! Sleepy Barn Owl woke up in the pine tree!" },
@@ -25838,32 +26882,87 @@
           G.sweeping = false;
           G.foundFriends = {};
           G.lastSpokenAt = 0;
-          G.pendingPhonemeTimer = null;
-          const warmClips = [];
-          SKY_STAR_WORDS.forEach(function (w) {
-            warmClips.push(w.blendLine);
-            warmClips.push(w.blendLine + " Five bright stars!");
-            w.sounds.forEach(function (s) { if (warmClips.indexOf(s) === -1) warmClips.push(s); });
-          });
-          warmOrbieClips(warmClips);
+          G.blendGlideU = -1;
+          G.activePhonemeIdx = -1;
+          if (window.PlayRugFoxPhonics) {
+            window.PlayRugFoxPhonics.cancel();
+            window.PlayRugFoxPhonics.prewarmWords(SKY_STAR_WORDS);
+          }
           this.setupWordRound();
         },
         setupWordRound: function () {
-          if (G.pendingPhonemeTimer) { clearTimeout(G.pendingPhonemeTimer); G.pendingPhonemeTimer = null; }
-          const pool = getAgeTier() === "older" ? SKY_STAR_WORDS : SKY_STAR_WORDS.slice(0, 6);
-          const spec = pool[G.wordIdx % pool.length];
+          if (window.PlayRugFoxPhonics) window.PlayRugFoxPhonics.cancel();
+          const spec = SKY_STAR_WORDS[G.wordIdx % SKY_STAR_WORDS.length];
           G.spec = spec;
           const n = spec.letters.length;
           G.starNodes = spec.letters.map(function (ch, i) {
             return {
               ch: ch,
-              snd: spec.sounds[i],
               u: lerp(0.22, 0.78, n > 1 ? (i / (n - 1)) : 0.5),
               v: 0.39 + (i % 2 === 0 ? -0.08 : 0.08),
               lit: false
             };
           });
           G.blendedUntil = 0;
+          G.blendGlideU = -1;
+          G.activePhonemeIdx = -1;
+        },
+        lightStarWithFoxEngine: function (starIdx, b) {
+          const sn = G.starNodes[starIdx];
+          if (!sn || sn.lit) return;
+          sn.lit = true;
+          playSoftMoonCraterChime(starIdx * 2 + 1, "med");
+          TactileEngine.tapThud("sand");
+          stopOrbieSpeech();
+
+          // Speak this star's exact prebaked Fox pure phoneme in FIFO order (NEVER cancels or drops a vowel!)
+          if (window.PlayRugFoxPhonics) {
+            window.PlayRugFoxPhonics.enqueuePhoneme(sn.ch, function () {
+              G.activePhonemeIdx = starIdx;
+            });
+          }
+
+          const allLit = G.starNodes.every(function (n) { return n.lit; });
+          if (allLit) {
+            const now = performance.now();
+            G.blendedUntil = now + 4800;
+            G.lastSpokenAt = now;
+            HopFX.spawnSplash(b.cx, b.cy - 12, "#fde047", 18);
+
+            // If any stars were lit right-to-left (e.g. o before h), replay clean left-to-right Fox blend + natural word!
+            const wasNextWillBeGrand = ((state.starsCycle + 1) >= 5);
+            celebrateWin("", { skipSpeech: true });
+
+            if (window.PlayRugFoxPhonics) {
+              window.PlayRugFoxPhonics.enqueueFoxBlendAndWord(
+                G.spec.letters,
+                G.spec.word,
+                function (uProg) {
+                  G.activePhonemeIdx = -1;
+                  G.blendGlideU = clamp(uProg, 0, 1);
+                },
+                function () {
+                  G.blendGlideU = -1;
+                  if (wasNextWillBeGrand && state.activeGameId === "moon_sky_spotlight") {
+                    speakOrbie("Five bright stars!");
+                  }
+                  scheduleGameTimeout(function () {
+                    if (state.activeGameId === "moon_sky_spotlight") {
+                      G.wordIdx = (G.wordIdx + 1) % SKY_STAR_WORDS.length;
+                      GAME_HANDLERS.moon_sky_spotlight.setupWordRound();
+                    }
+                  }, wasNextWillBeGrand ? 1350 : 650);
+                }
+              );
+            } else {
+              scheduleGameTimeout(function () {
+                if (state.activeGameId === "moon_sky_spotlight") {
+                  G.wordIdx = (G.wordIdx + 1) % SKY_STAR_WORDS.length;
+                  GAME_HANDLERS.moon_sky_spotlight.setupWordRound();
+                }
+              }, 1600);
+            }
+          }
         },
         sweepAt: function (x, y, b) {
           G.spotX = clamp(x, b.x + 24, b.x + b.w - 24);
@@ -25872,7 +26971,7 @@
           const now = performance.now();
           const anyStarLit = Boolean(G.starNodes && G.starNodes.some(function (n) { return n.lit; }));
 
-          // 1. Check Animated Night Critters (never talk over active star-word blending!)
+          // 1. Check Animated Night Critters (never talk over active star-word phonics!)
           NIGHT_HIDDEN_FRIENDS.forEach(function (fr) {
             const fx = b.x + fr.u * b.w, fy = b.y + fr.v * b.h;
             if (dist(G.spotX, G.spotY, fx, fy) < beamR * 0.75) {
@@ -25889,125 +26988,108 @@
             }
           });
 
-          // 2. Light Star-Letters Inside the Beam with 185ms sweep coalescing so fast sweeps blend once cleanly!
+          // 2. Light Star-Letters in Strict Left-to-Right Phonics Order (0 -> 1 -> 2) Like Fox's 3-Sound Track!
+          //    (Prevents sweeping from bottom-middle 'o' up to 'h' from sounding out 'o' before 'h'!)
           if (now < (G.blendedUntil || 0)) return;
-          for (let i = 0; i < G.starNodes.length; i++) {
-            const sn = G.starNodes[i];
-            if (sn.lit) continue;
+          const nextNeededIdx = G.starNodes.findIndex(function (n) { return !n.lit; });
+          if (nextNeededIdx >= 0) {
+            const sn = G.starNodes[nextNeededIdx];
             const sx = b.x + sn.u * b.w, sy = b.y + sn.v * b.h;
-            if (dist(G.spotX, G.spotY, sx, sy) < beamR * 0.72) {
-              sn.lit = true;
-              playSoftMoonCraterChime(i * 2 + 1, "med");
-              TactileEngine.tapThud("sand");
-              if (G.pendingPhonemeTimer) {
-                clearTimeout(G.pendingPhonemeTimer);
-                G.pendingPhonemeTimer = null;
-              }
-              const allLit = G.starNodes.every(function (n) { return n.lit; });
-              if (!allLit) {
-                const sndTxt = sn.snd;
-                if (G.sweeping) {
-                  G.pendingPhonemeTimer = scheduleGameTimeout(function () {
-                    G.pendingPhonemeTimer = null;
-                    if (state.activeGameId !== "moon_sky_spotlight" || performance.now() < (G.blendedUntil || 0)) return;
-                    G.lastSpokenAt = performance.now();
-                    speakOrbie(sndTxt);
-                  }, 185);
-                } else {
-                  G.lastSpokenAt = now;
-                  speakOrbie(sndTxt);
-                }
-              } else {
-                G.blendedUntil = now + 2600;
-                G.lastSpokenAt = now;
-                HopFX.spawnSplash(b.cx, b.cy - 12, "#fde047", 18);
-                celebrateWin(G.spec.blendLine, { preserveSpeechOnGrand: true });
-                scheduleGameTimeout(function () {
-                  if (state.activeGameId === "moon_sky_spotlight") {
-                    G.wordIdx = (G.wordIdx + 1) % SKY_STAR_WORDS.length;
-                    GAME_HANDLERS.moon_sky_spotlight.setupWordRound();
-                  }
-                }, 2600);
-              }
-              break;
+            if (dist(G.spotX, G.spotY, sx, sy) < beamR * 0.76) {
+              this.lightStarWithFoxEngine(nextNeededIdx, b);
             }
           }
         },
         down: function (x, y, b) { G.sweeping = true; this.sweepAt(x, y, b); },
         move: function (x, y, b) { if (G.sweeping) this.sweepAt(x, y, b); },
         up: function () { G.sweeping = false; },
-        tap: function (x, y, b) { G.sweeping = false; this.sweepAt(x, y, b); },
+        tap: function (x, y, b) { this.sweepAt(x, y, b); },
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, false);
           if (!G.starNodes) this.init();
-          if (!G.spotX) { G.spotX = b.cx - 75; G.spotY = b.cy + 14; }
-
           const sx = b.x + 6, sy = b.y + 6, sw = b.w - 12, sh = b.h - 12;
+          if (!G.spotX) { G.spotX = sx + sw * 0.22; G.spotY = sy + sh * 0.72; }
+
           ctx.save();
           roundRect(ctx, sx, sy, sw, sh, 22); ctx.clip();
 
-          ctx.fillStyle = "#050a1c";
+          const ng = ctx.createLinearGradient(0, sy, 0, sy + sh);
+          ng.addColorStop(0, "#020617"); ng.addColorStop(0.65, "#0f172a"); ng.addColorStop(1, "#1e1b4b");
+          ctx.fillStyle = ng;
           ctx.fillRect(sx, sy, sw, sh);
-          for (let i = 0; i < 34; i++) {
-            const px = sx + 16 + ((i * 89) % Math.max(40, sw - 32));
-            const py = sy + 16 + ((i * 53) % Math.max(40, sh - 44));
-            ctx.fillStyle = "rgba(226, 232, 240, 0.34)";
-            ctx.beginPath(); ctx.arc(px, py, 1.4, 0, Math.PI * 2); ctx.fill();
+
+          for (let i = 0; i < 38; i++) {
+            const tx = sx + 16 + ((i * 79) % Math.max(40, sw - 32));
+            const ty = sy + 14 + ((i * 53) % Math.max(40, sh - 28));
+            const tw = 0.28 + 0.55 * Math.abs(Math.sin(now * 0.0024 + i));
+            ctx.fillStyle = "rgba(226, 232, 240, " + tw.toFixed(2) + ")";
+            ctx.beginPath(); ctx.arc(tx, ty, 1.3 + (i % 2) * 0.6, 0, Math.PI * 2); ctx.fill();
           }
 
-          // Smooth Feathered Golden Moonbeam Spotlight (Zero hard stamp rings!)
-          const beamR = 86;
-          const bg = ctx.createRadialGradient(G.spotX, G.spotY, 8, G.spotX, G.spotY, beamR * 1.45);
-          bg.addColorStop(0, "rgba(254, 249, 195, 0.90)");
-          bg.addColorStop(0.52, "rgba(253, 224, 71, 0.36)");
-          bg.addColorStop(1, "rgba(5, 10, 28, 0)");
-          ctx.fillStyle = bg;
-          ctx.beginPath(); ctx.arc(G.spotX, G.spotY, beamR * 1.45, 0, Math.PI * 2); ctx.fill();
+          const mg = ctx.createRadialGradient(G.spotX, G.spotY, 8, G.spotX, G.spotY, 92);
+          mg.addColorStop(0, "rgba(254, 249, 195, 0.92)");
+          mg.addColorStop(0.55, "rgba(253, 224, 71, 0.36)");
+          mg.addColorStop(1, "rgba(253, 224, 71, 0)");
+          ctx.fillStyle = mg;
+          ctx.beginPath(); ctx.arc(G.spotX, G.spotY, 92, 0, Math.PI * 2); ctx.fill();
 
-          // Vector Animated Night Critters (Zero square emoji background tiles!)
           NIGHT_HIDDEN_FRIENDS.forEach(function (fr) {
             const fx = b.x + fr.u * b.w, fy = b.y + fr.v * b.h;
             const d = dist(G.spotX, G.spotY, fx, fy);
-            const found = Boolean(G.foundFriends[fr.id]);
-            const vis = found ? 0.98 : clamp(1 - (d - 22) / 68, 0, 1);
-            if (vis <= 0.02) return;
+            const foundRecently = G.foundFriends[fr.id] && (now - G.foundFriends[fr.id] < 3800);
+            const alpha = foundRecently ? 1.0 : clamp(1.18 - d / 92, 0.16, 1.0);
             ctx.save();
-            ctx.globalAlpha = vis;
-            drawNightWonderCritter(ctx, fr.id, fx, fy, found ? 1.16 : 0.98, found, now);
+            ctx.globalAlpha = alpha;
+            drawNightWonderCritter(ctx, fr.id, fx, fy, foundRecently ? 1.15 : 0.96, Boolean(foundRecently), now);
             ctx.restore();
           });
 
           // Golden Constellation Lines Connecting Lit Star-Letters
           ctx.strokeStyle = "#fde047"; ctx.lineWidth = 4;
           ctx.beginPath();
-          let started = false;
+          let startedLine = false;
           G.starNodes.forEach(function (sn) {
             if (!sn.lit) return;
-            const nx = b.x + sn.u * b.w, ny = b.y + sn.v * b.h;
-            if (!started) { ctx.moveTo(nx, ny); started = true; } else ctx.lineTo(nx, ny);
+            const px = b.x + sn.u * b.w, py = b.y + sn.v * b.h;
+            if (!startedLine) { ctx.moveTo(px, py); startedLine = true; }
+            else ctx.lineTo(px, py);
           });
           ctx.stroke();
 
-          // Star-Letters (First unlit star gently twinkles gold so early readers see left-to-right start!)
-          const firstUnlit = G.starNodes.findIndex(function (sn) { return !sn.lit; });
+          // Live Coarticulated Fox Blend Shooting-Star Gliding Smoothly Along the Constellation (0 -> 1 -> 2)!
+          if (G.blendGlideU >= 0 && G.starNodes.length >= 2) {
+            const segFloat = clamp(G.blendGlideU, 0, 1) * (G.starNodes.length - 1);
+            const sIdx = Math.min(G.starNodes.length - 2, Math.floor(segFloat));
+            const sFrac = segFloat - sIdx;
+            const aN = G.starNodes[sIdx], bN = G.starNodes[sIdx + 1];
+            const gx = lerp(b.x + aN.u * b.w, b.x + bN.u * b.w, sFrac);
+            const gy = lerp(b.y + aN.v * b.h, b.y + bN.v * b.h, sFrac);
+            const gg = ctx.createRadialGradient(gx, gy, 2, gx, gy, 28);
+            gg.addColorStop(0, "#ffffff");
+            gg.addColorStop(0.45, "rgba(253, 224, 71, 0.85)");
+            gg.addColorStop(1, "rgba(253, 224, 71, 0)");
+            ctx.fillStyle = gg;
+            ctx.beginPath(); ctx.arc(gx, gy, 28, 0, Math.PI * 2); ctx.fill();
+          }
+
+          const nextUnlitIdx = G.starNodes.findIndex(function (n) { return !n.lit; });
           G.starNodes.forEach(function (sn, idx) {
-            const nx = b.x + sn.u * b.w, ny = b.y + sn.v * b.h;
-            const inBeam = dist(G.spotX, G.spotY, nx, ny) < beamR;
-            const isStarter = idx === firstUnlit;
-            const pulse = isStarter ? (1 + Math.sin(now * 0.007) * 0.14) : 1;
-            const alpha = sn.lit ? 1 : (inBeam ? 0.98 : (isStarter ? 0.58 : 0.30));
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = sn.lit ? "#fde047" : (isStarter ? "#fef08a" : "#bae6fd");
-            drawStarShape(ctx, nx, ny, (sn.lit ? 33 : 26) * pulse, (sn.lit ? 14 : 11) * pulse, 5);
-            ctx.fill();
-            if (sn.lit || inBeam) {
-              ctx.fillStyle = sn.lit ? "#451a03" : "#0f172a";
-              ctx.font = "900 24px 'Trebuchet MS', sans-serif";
+            const px = b.x + sn.u * b.w, py = b.y + sn.v * b.h;
+            const nearBeam = dist(G.spotX, G.spotY, px, py) < 88;
+            const isSpeakingThis = (G.activePhonemeIdx === idx);
+            const pulse = isSpeakingThis ? 1.24 : (sn.lit ? (1 + Math.sin(now * 0.008 + idx) * 0.08) : (idx === nextUnlitIdx ? (0.94 + Math.sin(now * 0.006) * 0.07) : 0.84));
+            ctx.fillStyle = sn.lit ? "#fde047" : (nearBeam || idx === nextUnlitIdx ? "rgba(253, 224, 71, 0.62)" : "rgba(148, 163, 184, 0.34)");
+            ctx.strokeStyle = sn.lit ? "#fffbeb" : "rgba(226, 232, 240, 0.48)";
+            ctx.lineWidth = sn.lit ? 2.8 : 1.6;
+            drawStarShape(ctx, px, py, 32 * pulse, 15 * pulse, 5);
+            ctx.fill(); ctx.stroke();
+
+            if (sn.lit || nearBeam || idx === nextUnlitIdx) {
+              ctx.fillStyle = sn.lit ? "#1e1b4b" : "rgba(255, 251, 235, 0.85)";
+              ctx.font = "900 22px 'Trebuchet MS', sans-serif";
               ctx.textAlign = "center"; ctx.textBaseline = "middle";
-              ctx.fillText(sn.ch, nx, ny + 1);
+              ctx.fillText(sn.ch.toLowerCase(), px, py + 2);
             }
-            ctx.restore();
           });
 
           if (now < (G.blendedUntil || 0)) {
@@ -26027,9 +27109,9 @@
 
       // --- MOON EXPERIENCE 3: DISTANT STAR 1/6TH-GRAVITY BOUNCE & DRAG-HEIGHT CRATER DROP (ZERO BS BUTTONS!) ---
       const SPACE_ROCK_SPECS = [
-        { id: "pebble",  r: 16, mass: 1.0, col1: "#f1f5f9", col2: "#64748b", rim: "#cbd5e1" },
-        { id: "rock",    r: 25, mass: 2.2, col1: "#cbd5e1", col2: "#334155", rim: "#94a3b8" },
-        { id: "boulder", r: 35, mass: 3.8, col1: "#fde68a", col2: "#92400e", rim: "#fbbf24" }
+        { id: "pebble",  r: 16, mass: 1.0, col1: "#e2e8f0", col2: "#475569", rim: "#cbd5e1" },
+        { id: "rock",    r: 25, mass: 2.2, col1: "#e2e8f0", col2: "#475569", rim: "#cbd5e1" },
+        { id: "boulder", r: 35, mass: 3.8, col1: "#e2e8f0", col2: "#475569", rim: "#cbd5e1" }
       ];
 
       function drawTexturedSpaceRock(ctx, x, y, spec, rot) {
@@ -26291,7 +27373,7 @@
           // Actively Dragged Space Rock + Vertical Drop-Height Plumb Line!
           if (G.heldRock) {
             ctx.save();
-            ctx.strokeStyle = "rgba(253, 224, 71, 0.55)";
+            ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
             ctx.lineWidth = 2.5;
             ctx.setLineDash([7, 6]);
             ctx.beginPath(); ctx.moveTo(G.heldRock.x, G.heldRock.y); ctx.lineTo(G.heldRock.x, L.groundY + 12); ctx.stroke();
@@ -26857,6 +27939,9 @@
           G.grain = null;
           G.digCv = null;
           G.treasures = [];
+          G.basketItems = [];
+          G.basketSquash = 0;
+          G.draggingTreasure = null;
           G.grains = [];
           G.digging = false;
           G.lx = 0; G.ly = 0;
@@ -26867,8 +27952,20 @@
           this.seedRandomBuriedTreasures();
         },
 
+        getBasketRect: function (box) {
+          const isPort = box.h > box.w * 1.04;
+          const bw = isPort ? 124 : 136;
+          const bh = isPort ? 76 : 82;
+          return {
+            cx: box.x + box.w - bw * 0.5 - 12,
+            cy: box.y + box.h - bh * 0.5 - 10,
+            w: bw,
+            h: bh,
+            hitR: Math.max(66, bw * 0.56)
+          };
+        },
+
         seedRandomBuriedTreasures: function () {
-          // Pick 5 random treasures guaranteeing all 4 categories (Shells, Rocks, Leaves, Sand Toys) + 1 random wildcard!
           const cats = ["shell", "rock", "leaf", "toy"];
           const chosen = [];
           cats.forEach(function (cat) {
@@ -26879,7 +27976,6 @@
           if (remaining.length) {
             chosen.push(remaining[Math.floor(Math.random() * remaining.length)]);
           }
-          // Shuffle order & place at organic non-overlapping UV spots deeper in the dirt!
           for (let i = chosen.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             const tmp = chosen[i]; chosen[i] = chosen[j]; chosen[j] = tmp;
@@ -26887,17 +27983,18 @@
 
           const spots = [];
           for (let i = 0; i < chosen.length; i++) {
-            let bestU = 0.25 + (i % 2) * 0.45, bestV = 0.24 + Math.floor(i / 2) * 0.26, bestMinD = -1;
-            for (let tries = 0; tries < 36; tries++) {
-              const cu = 0.17 + Math.random() * 0.66;
-              const cv = 0.19 + Math.random() * 0.64;
-              // Keep top-right Orbie buddy corner clear
-              if (cu > 0.74 && cv < 0.24) continue;
+            let bestU = 0.22 + (i % 2) * 0.38, bestV = 0.22 + Math.floor(i / 2) * 0.24, bestMinD = -1;
+            for (let tries = 0; tries < 44; tries++) {
+              const cu = 0.16 + Math.random() * 0.66;
+              const cv = 0.17 + Math.random() * 0.65;
+              // Keep top-right Orbie corner AND bottom-right Woven Basket corner clear!
+              if (cu > 0.72 && cv < 0.24) continue;
+              if (cu > 0.58 && cv > 0.64) continue;
               let minD = 99;
               for (let k = 0; k < spots.length; k++) {
                 minD = Math.min(minD, Math.hypot(cu - spots[k].u, cv - spots[k].v));
               }
-              if (minD > 0.23) { bestU = cu; bestV = cv; break; }
+              if (minD > 0.22) { bestU = cu; bestV = cv; break; }
               if (minD > bestMinD) { bestMinD = minD; bestU = cu; bestV = cv; }
             }
             spots.push({ u: bestU, v: bestV });
@@ -26912,12 +28009,15 @@
               u: spots[idx].u,
               v: spots[idx].v,
               rot: (Math.random() - 0.5) * 0.95,
-              buryDepth: buryDepth,      // Must dig sand down to 0.45..0.86 depth to unearth!
+              buryDepth: buryDepth,
               exposedDepth: 0,
               found: false,
+              inBasket: false,
               foundAt: 0
             };
           });
+          G.basketItems = [];
+          G.draggingTreasure = null;
           G.roundClearing = false;
           G.idleSec = 0;
         },
@@ -26963,7 +28063,6 @@
               const idx = y * W + x;
               const dep = dug[idx];
               const brm = dep < 0.08 ? berm[idx] * (1 - dep / 0.08) : 0;
-              const elev = brm - dep;
               const act = clamp(Math.max(dep * 3.4, brm * 3.1), 0, 1);
               const p = idx * 4;
               if (act < 0.02) {
@@ -26976,7 +28075,6 @@
               const eU = (dug[idx - W] < 0.08 ? berm[idx - W] : 0) - dug[idx - W];
               const sun = clamp((-(eR - eL) * 2.7 - (eD - eU) * 2.7) * 66, -58, 62);
               const gr = grArr[idx] * (0.9 + dep * 0.45);
-              // Multi-strata sand -> damp sand -> deep rich garden dirt!
               const deepDirt = clamp((dep - 0.42) / 0.58, 0, 1);
               d[p]     = clamp(Math.round(232 - dep * 76 - deepDirt * 28 + brm * 30 + sun + gr), 76, 255);
               d[p + 1] = clamp(Math.round(197 - dep * 78 - deepDirt * 30 + brm * 26 + sun * 0.86 + gr * 0.88), 54, 246);
@@ -27007,10 +28105,63 @@
           return cnt > 0 ? (sum / cnt) : 0;
         },
 
+        collectTreasureIntoBasket: function (t, box) {
+          if (!t || t.inBasket) return;
+          t.inBasket = true;
+          if (G.draggingTreasure === t) G.draggingTreasure = null;
+          const bsk = this.getBasketRect(box);
+          G.basketSquash = 1.0;
+          G.basketItems.push({ id: t.id, cat: t.cat, label: t.label, rot: (Math.random() - 0.5) * 0.5 });
+          HopFX.spawnSplash(bsk.cx, bsk.cy - 12, "#fde047", 12);
+          TactileEngine.treasureClink(t.cat);
+          playMarimba(G.basketItems.length + 1, 0, 0.28);
+
+          const allCollected = G.treasures.every(function (k) { return k.inBasket; });
+          if (allCollected && !G.roundClearing) {
+            G.roundClearing = true;
+            G.digging = false;
+            celebrateWin("Every treasure is in your beach basket! Here comes the wave!");
+            scheduleGameTimeout(function () {
+              if (state.activeGameId === "buried_shells") {
+                G.waveU = 0;
+                playOceanWaveWashSound();
+              }
+            }, 950);
+          }
+        },
+
+        pushFoundTreasuresNearFinger: function (x0, y0, x1, y1, box) {
+          const bsk = this.getBasketRect(box);
+          const self = this;
+          const fdx = x1 - x0, fdy = y1 - y0;
+          G.treasures.forEach(function (t) {
+            if (!t.found || t.inBasket || G.draggingTreasure === t) return;
+            const tx = box.x + t.u * box.w, ty = box.y + t.v * box.h;
+            const d = dist(x1, y1, tx, ty);
+            if (d < 52) {
+              // Push the unearthed treasure smoothly ahead of the child's finger!
+              const pushAng = Math.hypot(fdx, fdy) > 1.5 ? Math.atan2(fdy, fdx) : Math.atan2(ty - y1, tx - x1);
+              const step = Math.max(8, Math.hypot(fdx, fdy) * 1.12);
+              const nx = clamp(tx + Math.cos(pushAng) * step, box.x + 28, box.x + box.w - 28);
+              const ny = clamp(ty + Math.sin(pushAng) * step, box.y + 32, box.y + box.h - 28);
+              t.u = (nx - box.x) / box.w;
+              t.v = (ny - box.y) / box.h;
+              t.rot += (Math.cos(pushAng) * 0.04);
+              if (dist(nx, ny, bsk.cx, bsk.cy) < bsk.hitR) {
+                self.collectTreasureIntoBasket(t, box);
+              }
+            }
+          });
+        },
+
         digSegment: function (x0, y0, x1, y1, box, scoopBoost) {
           if (G.roundClearing || G.waveU >= 0) return;
           this.ensureDigBuffer(box);
           G.idleSec = 0;
+
+          // Also allow pushing any unearthed treasure across the sand toward the corner basket!
+          this.pushFoundTreasuresNearFinger(x0, y0, x1, y1, box);
+
           const W = G.dw, H = G.dh, dug = G.dug, berm = G.berm;
           const ax = ((x0 - box.x) / box.w) * W, ay = ((y0 - box.y) / box.h) * H;
           const bx = ((x1 - box.x) / box.w) * W, by = ((y1 - box.y) / box.h) * H;
@@ -27035,11 +28186,9 @@
               if (dSeg < innerR) {
                 const u = dSeg / innerR;
                 const bell = Math.cos(u * Math.PI * 0.5);
-                // Progressive sand displacement: takes several real sweeps in one spot to dig deep!
                 dug[idx] = clamp(dug[idx] + scoopGain * bell * (1.06 - dug[idx] * 0.28), 0, 1.0);
                 if (dug[idx] > maxCenterDepth) maxCenterDepth = dug[idx];
               } else if (dug[idx] < 0.14) {
-                // Displaced sand piles up around the rim of the hole!
                 const bu = (dSeg - innerR) / (outerR - innerR);
                 const rim = Math.sin(bu * Math.PI) * scoopGain * 0.85;
                 berm[idx] = clamp(berm[idx] + rim, 0, 0.58);
@@ -27048,9 +28197,7 @@
           }
           this.shadeDigRegion(ix0, iy0, ix1, iy1);
 
-          // Check if finger is scraping over a still-buried treasure deeper down!
           let scrapingHidden = false;
-          let allFound = true;
           G.treasures.forEach(function (t, idx) {
             const tx = box.x + t.u * box.w, ty = box.y + t.v * box.h;
             if (!t.found) {
@@ -27064,13 +28211,11 @@
                 HopFX.spawnSplash(tx, ty, "#fde047", 12);
                 TactileEngine.treasureClink(t.cat);
                 playMarimba((idx * 2 + 2) % 8, 0, 0.28);
-                speakOrbie("Look! You dug up " + t.label + "!");
+                speakOrbie("You found " + t.label + "! Slide it into the basket!");
               }
             }
-            if (!t.found) allFound = false;
           });
 
-          // Coarse rough-sand digging vibration (extra gritty crunch when scraping above a buried item!)
           TactileEngine.sandDig(screenDist, maxCenterDepth, scrapingHidden);
 
           for (let g = 0; g < 4; g++) {
@@ -27083,37 +28228,64 @@
               life: 0.48
             });
           }
-
-          if (allFound && !G.roundClearing) {
-            G.roundClearing = true;
-            scheduleGameTimeout(function () {
-              if (state.activeGameId !== "buried_shells") return;
-              celebrateWin("You dug up every hidden treasure!");
-              scheduleGameTimeout(function () {
-                if (state.activeGameId === "buried_shells") {
-                  G.waveU = 0;
-                  playSplash();
-                }
-              }, 1250);
-            }, 650);
-          }
         },
 
         down: function (x, y, b) {
+          if (G.roundClearing || G.waveU >= 0) return;
           const box = this.getBox(b);
+          // Check if grabbing an unearthed treasure directly to drag into the corner basket!
+          for (let i = G.treasures.length - 1; i >= 0; i--) {
+            const t = G.treasures[i];
+            if (t.found && !t.inBasket) {
+              const tx = box.x + t.u * box.w, ty = box.y + t.v * box.h;
+              if (dist(x, y, tx, ty) < 46) {
+                G.draggingTreasure = t;
+                G.digging = false;
+                TactileEngine.treasureClink(t.cat);
+                return;
+              }
+            }
+          }
           G.digging = true; G.lx = x; G.ly = y;
           this.digSegment(x, y, x + 0.6, y + 0.6, box, 0.20);
         },
         move: function (x, y, b) {
-          if (!G.digging) return;
           const box = this.getBox(b);
+          if (G.draggingTreasure) {
+            const t = G.draggingTreasure;
+            const nx = clamp(x, box.x + 26, box.x + box.w - 26);
+            const ny = clamp(y, box.y + 28, box.y + box.h - 24);
+            const dMove = dist(nx, ny, box.x + t.u * box.w, box.y + t.v * box.h);
+            t.u = (nx - box.x) / box.w;
+            t.v = (ny - box.y) / box.h;
+            if (dMove > 2) TactileEngine.sandDig(dMove * 0.6, 0.22, false);
+            const bsk = this.getBasketRect(box);
+            if (dist(nx, ny, bsk.cx, bsk.cy) < bsk.hitR) {
+              this.collectTreasureIntoBasket(t, box);
+            }
+            return;
+          }
+          if (!G.digging) return;
           const d = dist(x, y, G.lx, G.ly);
           if (d < 3) return;
           this.digSegment(G.lx, G.ly, x, y, box, clamp(0.11 + d * 0.0045, 0.12, 0.26));
           G.lx = x; G.ly = y;
         },
-        up: function () { G.digging = false; },
+        up: function (x, y, b) {
+          if (G.draggingTreasure) {
+            const box = this.getBox(b);
+            const bsk = this.getBasketRect(box);
+            const t = G.draggingTreasure;
+            G.draggingTreasure = null;
+            const tx = box.x + t.u * box.w, ty = box.y + t.v * box.h;
+            if (dist(tx, ty, bsk.cx, bsk.cy) < bsk.hitR + 12) {
+              this.collectTreasureIntoBasket(t, box);
+            }
+          }
+          G.digging = false;
+        },
         tap: function (x, y, b) {
+          if (G.roundClearing || G.waveU >= 0) return;
           if (isDragMode()) return;
           const box = this.getBox(b);
           this.digSegment(x - 6, y, x + 6, y, box, 0.26);
@@ -27123,21 +28295,37 @@
           const b = renderWorkbenchFrame(ctx, W, H, "sand");
           const box = this.getBox(b);
           this.ensureDigBuffer(box);
-          if (!G.digging && G.waveU < 0) G.idleSec = (G.idleSec || 0) + dt;
+          G.basketSquash = Math.max(0, (G.basketSquash || 0) - dt * 3.8);
+          if (!G.digging && !G.draggingTreasure && G.waveU < 0) G.idleSec = (G.idleSec || 0) + dt;
 
           // 1. Render Continuous Excavated Sand & Deep-Dirt Strata!
           if (G.digCv) ctx.drawImage(G.digCv, box.x, box.y, box.w, box.h);
 
-          // 2. Render Deeply Buried Items ONLY When Dug Deep Enough to Peek or Unearth!
+          // 2. Woven Beach Basket in the Bottom-Right Corner With Collected Treasures Tucked Inside!
+          const bsk = this.getBasketRect(box);
+          drawWovenWickerBasket(ctx, bsk.cx, bsk.cy, bsk.w, bsk.h, {
+            squash: G.basketSquash,
+            drawInside: function (c) {
+              (G.basketItems || []).forEach(function (bi, k) {
+                const ox = -30 + (k % 3) * 28 + (k >= 3 ? 12 : 0);
+                const oy = -18 - Math.floor(k / 3) * 10;
+                drawBuriedTreasureArt(c, bi, ox, oy, 0.56);
+              });
+            }
+          });
+
+          // 3. Render Buried & Unearthed Items (Unearthed items push/drag freely across sand into the basket!)
           let anyPeeking = false;
           let firstUnfound = null;
+          let firstFoundLoose = null;
           G.treasures.forEach(function (t) {
+            if (t.inBasket) return;
             const tx = box.x + t.u * box.w, ty = box.y + t.v * box.h;
             if (!t.found && !firstUnfound) firstUnfound = { x: tx, y: ty, dep: t.exposedDepth };
+            if (t.found && !firstFoundLoose) firstFoundLoose = { x: tx, y: ty };
             const peekStart = t.buryDepth * 0.54;
 
             if (!t.found) {
-              // Completely invisible under unbroken sand until you excavate past 54% of its buried depth!
               if (t.exposedDepth < peekStart) return;
               anyPeeking = true;
               const emerge = clamp((t.exposedDepth - peekStart) / Math.max(0.08, t.buryDepth - peekStart), 0, 0.98);
@@ -27148,55 +28336,49 @@
               ctx.clip();
               ctx.globalAlpha = 0.42 + emerge * 0.55;
               drawBuriedTreasureArt(ctx, t, tx, ty + (1 - emerge) * 6, 0.86 + emerge * 0.12);
-              // Thin dusting of damp sand still clinging until fully dug out
               ctx.fillStyle = "rgba(176, 128, 68, " + ((1 - emerge) * 0.52).toFixed(3) + ")";
               ctx.fillRect(tx - holeR, ty - holeR, holeR * 2, holeR * 2);
               ctx.restore();
             } else {
-              // Fully unearthed! Gentle pop-out bounce & gleaming clean rest beside the pit
+              const isHeld = (G.draggingTreasure === t);
               const age = clamp((now - (t.foundAt || 0)) / 420, 0, 1);
-              const hop = Math.sin(age * Math.PI) * 14 * (1 - age * 0.35);
-              const sc = 0.92 + Math.sin(Math.min(1, age * 1.4) * Math.PI * 0.5) * 0.14;
+              const hop = isHeld ? 8 : (Math.sin(age * Math.PI) * 14 * (1 - age * 0.35));
+              const sc = (isHeld ? 1.08 : 0.94) + Math.sin(Math.min(1, age * 1.4) * Math.PI * 0.5) * 0.10;
               drawBuriedTreasureArt(ctx, t, tx, ty - hop, sc);
             }
           });
 
-          // Subtle natural sand-grain wind wiggle after 3.5s idle so kids get a tiny organic hint without blocking sand
-          if (!G.digging && firstUnfound && G.idleSec > 3.2 && G.waveU < 0) {
-            const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
-            ctx.save();
-            ctx.strokeStyle = "rgba(133, 84, 34, " + (0.16 + pulse * 0.16).toFixed(3) + ")";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(firstUnfound.x, firstUnfound.y, 14 + pulse * 5, 0.2, Math.PI * 1.4);
-            ctx.stroke();
-            ctx.restore();
-            if (G.idleSec > 5.2) {
-              drawScrubCue(ctx, firstUnfound.x - 28, firstUnfound.y, firstUnfound.x + 28, firstUnfound.y, now);
+          if (!G.digging && !G.draggingTreasure && G.waveU < 0) {
+            if (firstFoundLoose && G.idleSec > 1.8) {
+              drawDragCue(ctx, firstFoundLoose.x, firstFoundLoose.y, bsk.cx, bsk.cy - 10, now);
+            } else if (firstUnfound && G.idleSec > 3.2) {
+              const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
+              ctx.save();
+              ctx.strokeStyle = "rgba(133, 84, 34, " + (0.16 + pulse * 0.16).toFixed(3) + ")";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(firstUnfound.x, firstUnfound.y, 14 + pulse * 5, 0.2, Math.PI * 1.4);
+              ctx.stroke();
+              ctx.restore();
+              if (G.idleSec > 5.2) {
+                drawScrubCue(ctx, firstUnfound.x - 28, firstUnfound.y, firstUnfound.x + 28, firstUnfound.y, now);
+              }
             }
           }
 
-          // 3. Foamy Tide Wave Refilling Fresh Sand Over a Brand-New Random Deep-Dirt Set!
+          // 4. Awesome Foamy Shoreline Wave Washing Sand Smooth After Last Treasure Enters Basket!
           if (G.waveU >= 0) {
-            G.waveU += dt * 0.92;
-            const reach = Math.sin(Math.min(1, G.waveU) * Math.PI);
-            const wy = lerp(box.y - 30, box.y + box.h + 40, reach);
-            ctx.save();
-            const wg = ctx.createLinearGradient(0, box.y, 0, Math.max(box.y + 10, wy + 12));
-            wg.addColorStop(0, "rgba(14, 116, 144, 0.30)");
-            wg.addColorStop(0.78, "rgba(56, 189, 248, 0.48)");
-            wg.addColorStop(1, "rgba(255, 255, 255, 0.94)");
-            ctx.fillStyle = wg;
-            ctx.fillRect(box.x, box.y, box.w, Math.max(0, wy - box.y));
-            ctx.restore();
-            if (G.waveU >= 0.5 && G.waveU - dt * 0.92 < 0.5) {
+            const prevW = G.waveU;
+            G.waveU += dt * 0.65;
+            renderAwesomeOceanWaveWash(ctx, box, G.waveU, now);
+            if (G.waveU >= 0.52 && prevW < 0.52) {
               this.clearDigBuffer();
               this.seedRandomBuriedTreasures();
             }
             if (G.waveU >= 1) G.waveU = -1;
           }
 
-          // 4. Flying sand & damp dirt grains
+          // 5. Flying sand & damp dirt grains
           for (let i = G.grains.length - 1; i >= 0; i--) {
             const gr = G.grains[i];
             gr.x += gr.vx * dt; gr.y += gr.vy * dt; gr.vy += 290 * dt; gr.life -= dt;
@@ -27205,8 +28387,8 @@
             ctx.beginPath(); ctx.arc(gr.x, gr.y, 2.3, 0, Math.PI * 2); ctx.fill();
           }
 
-          // 5. Reactive Sand-Orbie Explorer Companion in Top-Right Corner
-          const foundCount = G.treasures.filter(function (t) { return t.found; }).length;
+          // 6. Reactive Companion Orbie in Top-Right Corner
+          const foundCount = (G.basketItems || []).length;
           const orbMood = G.roundClearing
             ? { mood: "cheering", happyArcs: true }
             : (anyPeeking ? { mood: "surprised", mouthOpen: 0.45 } : (G.digging ? { mood: "determined" } : (foundCount > 0 ? { happyArcs: true } : {})));
@@ -27214,7 +28396,8 @@
             x: box.x + box.w - 34,
             y: box.y + 32,
             r: 22,
-            theme: "orange",
+            theme: "hero",
+            useHeroFace: true,
             now: now,
             face: orbMood
           });
@@ -30732,6 +31915,9 @@
       try {
         if (navigator.audioSession && navigator.audioSession.type !== "playback") {
           try { navigator.audioSession.type = "playback"; } catch (_as) {}
+        }
+        if (!audioCtx && window.__playRugSharedAC && window.__playRugSharedAC.state !== "closed") {
+          audioCtx = window.__playRugSharedAC;
         }
         if (!audioCtx) {
           var AC = window.AudioContext || window.webkitAudioContext;
@@ -38855,6 +40041,96 @@
       playWoodClack(0.95);
     }
 
+    // Export Fox's Woodland Sound-Blending Workshop Phonics & Coarticulated Word Engine for Moon Star-Letters!
+    window.PlayRugFoxPhonics = (function () {
+      var queue = [];
+      var pumping = false;
+      var moonToken = 0;
+
+      function cancelMoonQueue() {
+        moonToken++;
+        queue = [];
+        pumping = false;
+        startNewSpeechRun();
+      }
+
+      async function pumpQueue(tok) {
+        if (pumping || tok !== moonToken) return;
+        pumping = true;
+        try {
+          while (queue.length > 0 && tok === moonToken) {
+            var item = queue.shift();
+            if (tok !== moonToken) break;
+            if (item.kind === "phoneme") {
+              var pSeq = startNewSpeechRun();
+              if (typeof item.onStart === "function") item.onStart();
+              await playPurePhoneme(item.ch, pSeq);
+              if (tok !== moonToken) break;
+              await new Promise(function (r) { setTimeout(r, 55); });
+            } else if (item.kind === "blend_word") {
+              await new Promise(function (r) { setTimeout(r, 95); });
+              if (tok !== moonToken) break;
+              var bSeq = startNewSpeechRun();
+              // 1. Fox's exact coarticulated slide blend across the 3 sounds!
+              var blendClip = await buildSlideBlendAudioClip(item.letters, item.word, true);
+              if (tok !== moonToken) break;
+              if (blendClip) {
+                await playClipObject(blendClip, bSeq, item.onBlendProgress);
+              }
+              if (tok !== moonToken) break;
+              await new Promise(function (r) { setTimeout(r, 105); });
+              if (tok !== moonToken) break;
+              // 2. Fox's 1.0x natural spoken whole word!
+              var wSeq = startNewSpeechRun();
+              var cleanWord = resolveCleanSpokenWord(item.word) + ".";
+              await playWordOrPhrase(cleanWord, wSeq);
+              if (tok === moonToken && typeof item.onDone === "function") {
+                item.onDone();
+              }
+            }
+          }
+        } finally {
+          if (tok === moonToken) pumping = false;
+        }
+      }
+
+      return {
+        unlock: function () {
+          initAudio();
+        },
+        cancel: cancelMoonQueue,
+        prewarmWords: function (wordsArr) {
+          initAudio();
+          var phrases = [];
+          (wordsArr || []).forEach(function (wObj) {
+            var w = typeof wObj === "string" ? wObj : (wObj && wObj.word);
+            var lets = (wObj && wObj.letters) || (w ? w.split("") : []);
+            lets.forEach(function (ch) { getPurePhonemeClip(ch); });
+            if (w) phrases.push(resolveCleanSpokenWord(w) + ".");
+          });
+          warmPhraseBytes(phrases);
+        },
+        enqueuePhoneme: function (ch, onStart) {
+          initAudio();
+          var tok = moonToken;
+          queue.push({ kind: "phoneme", ch: String(ch || "").toLowerCase(), onStart: onStart });
+          pumpQueue(tok);
+        },
+        enqueueFoxBlendAndWord: function (letters, word, onBlendProgress, onDone) {
+          initAudio();
+          var tok = moonToken;
+          queue.push({
+            kind: "blend_word",
+            letters: (letters || []).slice(),
+            word: String(word || "").toLowerCase(),
+            onBlendProgress: onBlendProgress,
+            onDone: onDone
+          });
+          pumpQueue(tok);
+        }
+      };
+    })();
+
     document.getElementById("drawerBooksBtn").addEventListener("click", function () { openFirstReadersModal(); });
 
     // Dynamic FR_BOOKS.length sync on playRug Toy Chest & Drawer buttons + 2s Grown-Ups Hold Gate + 1.5s Move-Mode Hold Guard!
@@ -38863,8 +40139,9 @@
       var sheetDlg = document.getElementById("allToysDialogSheet");
       var sheetTtl = document.getElementById("allToysSheetTitle");
       var drBooksBtn = document.getElementById("drawerBooksBtn");
-      if (sheetDlg) sheetDlg.setAttribute("aria-label", "All 74 playRug Games and " + bkTotal + " Books");
-      if (sheetTtl) sheetTtl.innerHTML = "&#129528; playRug Toy Chest (74 Games + " + bkTotal + " Books + My Art Book)";
+      var gmTotal = (typeof ALL_GAMES_BY_ID === "object" && ALL_GAMES_BY_ID) ? Object.keys(ALL_GAMES_BY_ID).length : 72;
+      if (sheetDlg) sheetDlg.setAttribute("aria-label", "All " + gmTotal + " playRug Games and " + bkTotal + " Books");
+      if (sheetTtl) sheetTtl.innerHTML = "&#129528; playRug Toy Chest (" + gmTotal + " Games + " + bkTotal + " Books + My Art Book)";
       if (drBooksBtn) drBooksBtn.innerHTML = "&#128218; Reading Room (" + bkTotal + " Books + Lessons)";
 
       // 1. Split Toy Chest Drawer Tabs: Toys & Rooms vs 2-Second Hold Grown-Ups
