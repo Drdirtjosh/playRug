@@ -5174,8 +5174,19 @@
             try {
               sharedAC = new AC();
               masterGain = sharedAC.createGain();
-              masterGain.gain.value = 1.25;
-              masterGain.connect(sharedAC.destination);
+              masterGain.gain.value = 2.25;
+              if (typeof sharedAC.createDynamicsCompressor === "function") {
+                const masterLimiter = sharedAC.createDynamicsCompressor();
+                masterLimiter.threshold.value = -2.6;
+                masterLimiter.knee.value = 8;
+                masterLimiter.ratio.value = 12;
+                masterLimiter.attack.value = 0.002;
+                masterLimiter.release.value = 0.12;
+                masterGain.connect(masterLimiter);
+                masterLimiter.connect(sharedAC.destination);
+              } else {
+                masterGain.connect(sharedAC.destination);
+              }
             } catch (_e2) {}
           }
         }
@@ -7060,10 +7071,18 @@
                 let settled = false;
                 let progTimer = null;
                 let safetyTid = null;
+                try {
+                  if (!(typeof Sensors !== "undefined" && Sensors && Sensors.micActive) && navigator.audioSession && navigator.audioSession.type !== "playback") {
+                    navigator.audioSession.type = "playback";
+                  }
+                } catch (_asPlay) {}
                 const srcNode = sharedAC.createBufferSource();
                 srcNode.buffer = audioBuf;
                 srcNode.playbackRate.value = effRate;
-                srcNode.connect(masterGain || sharedAC.destination);
+                const voiceBoost = sharedAC.createGain();
+                voiceBoost.gain.value = 1.32;
+                srcNode.connect(voiceBoost);
+                voiceBoost.connect(masterGain || sharedAC.destination);
                 activeSpeechBufSrc = srcNode;
 
                 const finish = function (ok) {
@@ -31671,7 +31690,7 @@
                   const u = new SpeechSynthesisUtterance(rawW);
                   u.pitch = 1.32 + (noteBar / 14);
                   u.rate = 1.25;
-                  u.volume = 0.72;
+                  u.volume = 1.0;
                   window.speechSynthesis.speak(u);
                 } catch (_se) {}
               }
@@ -33068,9 +33087,20 @@
             src.buffer = ab;
             src.playbackRate.value = 1.0;
             var gain = audioCtx.createGain();
-            gain.gain.value = 1.04;
+            gain.gain.value = 2.05;
             src.connect(gain);
-            gain.connect(audioCtx.destination);
+            if (typeof audioCtx.createDynamicsCompressor === "function") {
+              var rrLim = audioCtx.createDynamicsCompressor();
+              rrLim.threshold.value = -2.6;
+              rrLim.knee.value = 8;
+              rrLim.ratio.value = 12;
+              rrLim.attack.value = 0.002;
+              rrLim.release.value = 0.12;
+              gain.connect(rrLim);
+              rrLim.connect(audioCtx.destination);
+            } else {
+              gain.connect(audioCtx.destination);
+            }
 
             activeBufferSource = src;
             activeSpeechEnv = clipObj.env || buildJawEnvelope50Hz(clipObj.samples, sr);
@@ -35265,7 +35295,7 @@
         hpFilter.Q.value = 0.707;
 
         var gainNode = audioCtx.createGain();
-        gainNode.gain.value = 0.96;
+        gainNode.gain.value = 1.95;
 
         var dummyBuf = audioCtx.createBuffer(1, 64, sr);
         var dummySrc = audioCtx.createBufferSource();
@@ -35286,7 +35316,18 @@
         dummySrc.connect(procNode);
         procNode.connect(hpFilter);
         hpFilter.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
+        if (typeof audioCtx.createDynamicsCompressor === "function") {
+          var phLim = audioCtx.createDynamicsCompressor();
+          phLim.threshold.value = -2.6;
+          phLim.knee.value = 8;
+          phLim.ratio.value = 12;
+          phLim.attack.value = 0.002;
+          phLim.release.value = 0.12;
+          gainNode.connect(phLim);
+          phLim.connect(audioCtx.destination);
+        } else {
+          gainNode.connect(audioCtx.destination);
+        }
         dummySrc.start(0);
 
         persistentFoxAudioPipe = {
