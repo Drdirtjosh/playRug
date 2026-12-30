@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v55-xylo-secret-loud";
+const CACHE_NAME = "playrug-pwa-v57-181-songs-marley-raffi-jack-gemini";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
