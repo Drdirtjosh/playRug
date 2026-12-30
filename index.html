@@ -3859,9 +3859,6 @@
 
   <div id="rugHud">
     <div class="corner-cluster top-left-cluster">
-      <button id="moveModeBtn" class="brass-pill-btn" type="button" title="Move Toys on Rug" aria-label="Move Toys">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>
-      </button>
       <button id="nightModeBtn" class="brass-pill-btn" type="button" title="Cozy Fort Nightlight" aria-label="Toggle Nightlight">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
       </button>
@@ -3871,7 +3868,7 @@
       <button id="fullscreenBtn" class="brass-pill-btn" type="button" title="Full Screen" aria-label="Full Screen">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
       </button>
-      <button id="menuOpenBtn" class="brass-pill-btn" type="button" title="All 74 Games, Books & Settings" aria-label="Open Toy Drawer">
+      <button id="menuOpenBtn" class="brass-pill-btn" type="button" title="All Games, Books & Settings" aria-label="Open Toy Drawer">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
     </div>
@@ -4909,13 +4906,32 @@
         moments: [],   // [{ id, kind, title, thumb, emoji, q1, q2, gameId, ts }]
         placements: {}, // keyed by gameId
         hardFeelingCount: 0,
+        sessionFeelingsLogged: false,
+        focusReportedMap: {},
         load: function () {
           try {
             const raw = localStorage.getItem(STUDIO_STORAGE_KEY);
             if (!raw) return;
             const p = JSON.parse(raw);
             if (Array.isArray(p.paintings)) this.paintings = p.paintings.slice(0, 8);
-            if (Array.isArray(p.moments)) this.moments = p.moments.slice(0, 12);
+            if (Array.isArray(p.moments)) {
+              // Filter out legacy per-game "Played ..." and single-letter "Traced ..." spam cards
+              const allowedKinds = { painting: 1, orbie_draw: 1, book_read: 1, deep_focus: 1, special_song: 1, feelings: 1 };
+              let keptFeelings = 0;
+              this.moments = p.moments.filter(function (m) {
+                if (!m || !m.title) return false;
+                if (/^Played\s+/i.test(m.title) || /^Traced\s+'/i.test(m.title)) return false;
+                if (m.kind && !allowedKinds[m.kind]) return false;
+                if (m.kind === "feelings") {
+                  keptFeelings++;
+                  if (keptFeelings > 2) return false;
+                }
+                return true;
+              }).slice(0, 10);
+              if (this.moments.length !== p.moments.length) {
+                this.save();
+              }
+            }
             if (p.placements && typeof p.placements === "object") this.placements = p.placements;
           } catch (_e) {}
         },
@@ -4998,11 +5014,28 @@
         },
         recordMoment: function (cfg) {
           if (!cfg || !cfg.title) return;
+          // Strictly allow ONLY meaningful creations, sustained deep-focus reports, or special milestones!
+          const allowedKinds = { painting: 1, orbie_draw: 1, book_read: 1, deep_focus: 1, special_song: 1, feelings: 1 };
+          if (!allowedKinds[cfg.kind]) return;
+          if (cfg.kind === "feelings") {
+            if (this.sessionFeelingsLogged) return;
+            this.sessionFeelingsLogged = true;
+          }
           const alwaysKeepDistinct = (cfg.kind === "painting" || cfg.kind === "orbie_draw" || cfg.kind === "book_read");
-          if (!alwaysKeepDistinct && this.moments.length > 0 && this.moments[0].title === cfg.title) {
-            this.moments[0].ts = Date.now();
-            if (cfg.thumb) this.moments[0].thumb = cfg.thumb;
-            if (cfg.shareCaption) this.moments[0].shareCaption = cfg.shareCaption;
+          const existingSameIdx = !alwaysKeepDistinct
+            ? this.moments.findIndex(function (m) { return m && (m.title === cfg.title || (cfg.kind === "deep_focus" && m.kind === "deep_focus" && m.gameId === cfg.gameId)); })
+            : -1;
+          if (existingSameIdx !== -1) {
+            const ex = this.moments[existingSameIdx];
+            ex.ts = Date.now();
+            if (cfg.q1) ex.q1 = cfg.q1;
+            if (cfg.q2) ex.q2 = cfg.q2;
+            if (cfg.thumb) ex.thumb = cfg.thumb;
+            if (cfg.shareCaption) ex.shareCaption = cfg.shareCaption;
+            if (existingSameIdx > 0) {
+              this.moments.splice(existingSameIdx, 1);
+              this.moments.unshift(ex);
+            }
             this.save();
             return;
           }
@@ -7298,24 +7331,8 @@
         puppet.celebrateUntil = now + (isGrand ? 2400 : 1250);
         puppet.celebrateStyle = isGrand ? 1 : ((state.totalStars % 4) + 1);
 
-        // Record recent game triumph into Parent Shareable Moments feed and capture stage thumbnail AFTER frame completes!
-        const gmWon = ALL_GAMES_BY_ID[state.activeGameId];
-        if (gmWon && state.mode === "game" && state.activeGameId !== "scribble_blender") {
-          const snapGames = ["sticks_and_rocks", "stone_cairn", "creaking_seesaw", "seed_crank", "cookie_share", "gear_pegs", "moon_distant_star"];
-          const needsSnap = snapGames.indexOf(gmWon.id) !== -1;
-          StudioMemory.recordMoment({
-            kind: "win",
-            title: "Played " + gmWon.title,
-            thumb: "",
-            emoji: gmWon.icon || "⭐",
-            gameId: gmWon.id,
-            q1: "Ask: 'Show me how you played " + gmWon.title + "!'",
-            q2: customPraise ? ("Orbie cheered: '" + customPraise + "' — ask what happened right before!") : "Ask which part was the trickiest or funniest!"
-          });
-          if (needsSnap) {
-            StudioMemory.scheduleLatestMomentThumbCapture(gmWon.id);
-          }
-        }
+        // Routine single-game wins intentionally do NOT generate parent reports (prevents parent feed fatigue).
+        // Parent reports trigger only on >=3 min sustained deep focus in one activity or truly special creations/milestones!
 
         if (isGrand) {
           playSeussHornFanfare();
@@ -7353,6 +7370,15 @@
       }
       function toggleOrbieTap() {
         unlockAudioNow();
+        // Inside Secret Xylophone Song Mode: tapping Orbie makes Orbie SING (or pauses singing)!
+        if (window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active && state.mode === "game" && state.activeGameId === "music_xylophone") {
+          hideOrbieAacBar();
+          window.__PR_SECRET_SONG__.toggleOrbieSing();
+          return;
+        }
+        if (window.__PR_SECRET_SONG__ && typeof window.__PR_SECRET_SONG__.armSecretVoiceEar === "function") {
+          window.__PR_SECRET_SONG__.armSecretVoiceEar();
+        }
         const bar = document.getElementById("orbieAacBar");
         if (bar && !bar.classList.contains("hidden")) {
           hideOrbieAacBar();
@@ -7362,7 +7388,6 @@
         if (puppet.speaking) {
           stopOrbieSpeech();
         }
-        // Pure visual picture tap-bubbles — zero late Siri/SpeechRecognition OS permission popups!
         showOrbieAacBar();
         playMarimba(5, 0, 0.20);
         speakOrbie("Tap a picture to pick where we play!");
@@ -8662,8 +8687,7 @@
           games: [
             { id: "shape_holes",     icon: "\uD83D\uDD3A", title: "Orbie Shape-Sorter Holes",    sensor: "none", prompt: "Match each Shape Orbie to its carved wooden hole!" },
             { id: "laundry_chutes",  icon: "⭕",             title: "Big & Little Orbie Holes",    sensor: "none", prompt: "Drag Big Orbie into the wide hole and Little Orbie into the small hole and watch them fall right down inside!" },
-            { id: "popcorn_skillet", icon: "\uD83C\uDF7F", title: "Letter-Sound Popcorn Skillet", sensor: "none", prompt: "Tap the sizzling kernels to pop each letter sound into the bowl!" },
-            { id: "shadow_tent",     icon: "\uD83D\uDD26", title: "Lantern Shadow-Morph Tent",    sensor: "none", prompt: "Shine the warm brass lantern on the tent sheet to see whose shadow silhouette is hiding inside!" }
+            { id: "popcorn_skillet", icon: "\uD83C\uDF7F", title: "Letter-Sound Popcorn Skillet", sensor: "none", prompt: "Tap the sizzling kernels to pop each letter sound into the bowl!" }
           ]
         },
         {
@@ -8674,7 +8698,7 @@
             { id: "emotion_mirror", icon: "\uD83E\uDE9E", title: "Orbie's Feelings Mirror",     sensor: "none", prompt: "Look in the mirror and find the face that shows the same feeling!" },
             { id: "tooth_mirror",   icon: "\uD83E\uDDB7", title: "Brush Sparkling Smile",  sensor: "none", prompt: "Brush in gentle little circles to sweep every bit of food from between the teeth!" },
             { id: "zipper_mirror",  icon: "\uD83E\uDDE5", title: "Zip & Button Cozy Raincoat",  sensor: "none", prompt: "Pull the zipper down and pop open all three buttons on the cozy coat!" },
-            { id: "milk_pitcher",   icon: "\uD83E\uDD5B", title: "Pour a Glass of Milk",   sensor: "gyro", prompt: "Pour the milk slowly from the pitcher right up to the golden star!" }
+            { id: "milk_pitcher",   icon: "\uD83E\uDD5B", title: "Pour a Glass of Milk",   sensor: "none", prompt: "Touch and hold or drag the milk pitcher to pour slowly right up to the golden star!" }
           ]
         },
         {
@@ -8684,8 +8708,7 @@
           games: [
             { id: "music_xylophone",  icon: "\uD83C\uDF08", title: "Rainbow Wooden Xylophone",  sensor: "none", prompt: "Tap or swipe across the eight rainbow wooden bars to play bright xylophone melodies!" },
             { id: "music_keyboard",   icon: "\uD83C\uDFB9", title: "Wooden Toy Piano",          sensor: "none", prompt: "Slide or tap across the wooden piano keys to make warm music!" },
-            { id: "music_drums",      icon: "\uD83E\uDD41", title: "Playroom Drum Set",         sensor: "none", prompt: "Tap the bass drum, snare, toms, and shiny brass cymbal to play a bouncy drum beat!" },
-            { id: "music_sound_room", icon: "\uD83C\uDFE0", title: "Build-a-Sound-Room Studio", sensor: "none", prompt: "Welcome to our Sound Room! Move and expand any instrument, then tap Lock to play them all together!" }
+            { id: "music_drums",      icon: "\uD83E\uDD41", title: "Playroom Drum Set",         sensor: "none", prompt: "Tap the bass drum, snare, toms, and shiny brass cymbal to play a bouncy drum beat!" }
           ]
         },
         {
@@ -18035,6 +18058,8 @@
           G.rinseDrops = [];
           G.wetSheen = [];
           G.savedToastUntil = 0;
+          G.passId = 1;
+          G.passDistAcc = 0;
           G.discovered = { orange: false, green: false, purple: false };
         },
         ensureBuffer: function (L) {
@@ -18050,6 +18075,7 @@
           G.pigR = new Float32Array(wantW * wantH);
           G.pigY = new Float32Array(wantW * wantH);
           G.pigB = new Float32Array(wantW * wantH);
+          G.pixLastPass = new Uint16Array(wantW * wantH);
           G.pigTex = new Float32Array(wantW * wantH);
           for (let i = 0; i < wantW * wantH; i++) {
             G.pigTex[i] = (Math.sin(i * 12.9898) * 43758.5453) % 1;
@@ -18060,6 +18086,7 @@
         clearPaper: function () {
           if (!G.imgData) return;
           G.pigR.fill(0); G.pigY.fill(0); G.pigB.fill(0);
+          if (G.pixLastPass) G.pixLastPass.fill(0);
           const d = G.imgData.data;
           for (let i = 0; i < G.bufW * G.bufH * 4; i += 4) {
             d[i] = 255; d[i + 1] = 253; d[i + 2] = 248; d[i + 3] = 255;
@@ -18277,31 +18304,66 @@
                   wipedWet = true;
                 } else if (fingerLoad > 0.03) {
                   const curR = G.pigR[idx], curY = G.pigY[idx], curB = G.pigB[idx];
-                  // True Wet RYB Blending: ADD incoming pigment without erasing underlying complementary primary!
-                  // (Yellow over Blue keeps Blue=1 & raises Yellow=1 -> instant vivid Green!)
-                  const dep = fall * 0.46;
-                  // Check if adding a 3rd channel onto an already-rich 2-color secondary mix:
-                  // damp 3rd-channel gain gently so colors stay bright and don't turn brown fast!
-                  const twoAlreadyRich =
-                    (curR > 0.35 && curY > 0.35) ||
-                    (curY > 0.35 && curB > 0.35) ||
-                    (curR > 0.35 && curB > 0.35);
-                  const rGain = (twoAlreadyRich && curR < 0.25 && curY > 0.35 && curB > 0.35) ? dep * 0.20 : dep;
-                  const yGain = (twoAlreadyRich && curY < 0.25 && curR > 0.35 && curB > 0.35) ? dep * 0.20 : dep;
-                  const bGain = (twoAlreadyRich && curB < 0.25 && curR > 0.35 && curY > 0.35) ? dep * 0.20 : dep;
+                  const curMax = Math.max(curR, curY, curB);
+                  const curPass = G.passId || 1;
+                  const alreadyHitThisPass = G.pixLastPass && G.pixLastPass[idx] === curPass;
 
-                  let nr = clamp(curR + fr * rGain, 0, 1);
-                  let ny = clamp(curY + fy * yGain, 0, 1);
-                  let nb = clamp(curB + fb * bGain, 0, 1);
+                  if (curMax < 0.14) {
+                    // Fresh paper: lay down vivid primary smoothly
+                    G.pigR[idx] = clamp(curR + fr * fall * 0.62, 0, 1);
+                    G.pigY[idx] = clamp(curY + fy * fall * 0.62, 0, 1);
+                    G.pigB[idx] = clamp(curB + fb * fall * 0.62, 0, 1);
+                    if (G.pixLastPass && fall > 0.42) G.pixLastPass[idx] = curPass;
+                  } else if (!alreadyHitThisPass && fall > 0.24) {
+                    // Multi-Level Shade Blending!
+                    // Each stroke/swirl pass shifts the shade by ONE distinct level instead of locking at flat 50/50 orange:
+                    // - Pass 1 of Yellow over Red -> Scarlet / Vermilion Red-Orange
+                    // - Pass 2 -> True Tangerine Orange
+                    // - Pass 3 -> Warm Marigold Orange
+                    // - Pass 4 -> Golden Amber
+                    // - Pass 5 -> Light Honey Yellow-Orange -> Sunny Pale Yellow!
+                    if (G.pixLastPass && fall > 0.38) G.pixLastPass[idx] = curPass;
+                    const lvl = clamp(0.24 + fall * 0.16, 0.22, 0.38);
 
-                  // Also gently pull blended wet pixels toward balanced 1:1 secondary ratio when swirling 2 colors
-                  if (fr > 0.15 && nr > 0.92 && (ny > 0.35 || nb > 0.35)) nr = 0.92;
-                  if (fy > 0.15 && ny > 0.94 && (nr > 0.35 || nb > 0.35)) ny = 0.94;
-                  if (fb > 0.15 && nb > 0.92 && (nr > 0.35 || ny > 0.35)) nb = 0.92;
+                    const twoAlreadyRich =
+                      (curR > 0.35 && curY > 0.35) ||
+                      (curY > 0.35 && curB > 0.35) ||
+                      (curR > 0.35 && curB > 0.35);
+                    const thirdDampR = (twoAlreadyRich && curR < 0.22 && curY > 0.35 && curB > 0.35) ? 0.38 : 1.0;
+                    const thirdDampY = (twoAlreadyRich && curY < 0.22 && curR > 0.35 && curB > 0.35) ? 0.38 : 1.0;
+                    const thirdDampB = (twoAlreadyRich && curB < 0.22 && curR > 0.35 && curY > 0.35) ? 0.38 : 1.0;
 
-                  G.pigR[idx] = nr;
-                  G.pigY[idx] = ny;
-                  G.pigB[idx] = nb;
+                    // Incoming channels step UP by one shade rung; non-incoming channels step DOWN once incoming is present,
+                    // so adding more yellow to orange progressively lightens orange level-by-level!
+                    let nr = curR, ny = curY, nb = curB;
+                    if (fr > 0.25) {
+                      nr = clamp(curR + fr * lvl * 1.18 * thirdDampR, 0, 1);
+                    } else if (curR > 0.01) {
+                      const incomingAlreadyInMix = (fy > 0.25 && curY > 0.32) || (fb > 0.25 && curB > 0.32);
+                      const fadeR = incomingAlreadyInMix ? (lvl * 0.82) : (lvl * 0.34);
+                      nr = Math.max(0, curR * (1 - fadeR) - 0.015 * fadeR);
+                    }
+
+                    if (fy > 0.25) {
+                      ny = clamp(curY + fy * lvl * 1.24 * thirdDampY, 0, 1);
+                    } else if (curY > 0.01) {
+                      const incomingAlreadyInMix = (fr > 0.25 && curR > 0.32) || (fb > 0.25 && curB > 0.32);
+                      const fadeY = incomingAlreadyInMix ? (lvl * 0.78) : (lvl * 0.32);
+                      ny = Math.max(0, curY * (1 - fadeY) - 0.015 * fadeY);
+                    }
+
+                    if (fb > 0.25) {
+                      nb = clamp(curB + fb * lvl * 1.18 * thirdDampB, 0, 1);
+                    } else if (curB > 0.01) {
+                      const incomingAlreadyInMix = (fr > 0.25 && curR > 0.32) || (fy > 0.25 && curY > 0.32);
+                      const fadeB = incomingAlreadyInMix ? (lvl * 0.82) : (lvl * 0.34);
+                      nb = Math.max(0, curB * (1 - fadeB) - 0.015 * fadeB);
+                    }
+
+                    G.pigR[idx] = nr;
+                    G.pigY[idx] = ny;
+                    G.pigB[idx] = nb;
+                  }
                 }
 
                 const pr = G.pigR[idx], pyv = G.pigY[idx], pb = G.pigB[idx];
@@ -18332,11 +18394,11 @@
                 G.fingerPig[2] = lerp(G.fingerPig[2], centerB, 0.32);
                 G.lastCornerKey = "";
               }
-            } else if (centerMax > 0.18) {
-              // Clean or lightly loaded finger picks up wet paint from the canvas so swirling smudges & blends naturally,
-              // while keeping a freshly dipped primary finger vibrant and resisting 3-channel mud!
+            } else if (centerMax > 0.18 && !G.lastCornerKey) {
+              // ONLY an undipped/smudging finger picks up wet paint — a primary-dipped finger (Red, Yellow, Blue)
+              // stays true to its dipped color so adding more yellow to orange lightens orange instead of turning your finger orange!
               const curFingerMax = Math.max(G.fingerPig[0], G.fingerPig[1], G.fingerPig[2]);
-              const pickupRate = curFingerMax < 0.22 ? 0.38 : 0.022;
+              const pickupRate = curFingerMax < 0.22 ? 0.36 : 0.04;
               let nfr = lerp(G.fingerPig[0], Math.max(G.fingerPig[0], centerR), pickupRate);
               let nfy = lerp(G.fingerPig[1], Math.max(G.fingerPig[1], centerY), pickupRate);
               let nfb = lerp(G.fingerPig[2], Math.max(G.fingerPig[2], centerB), pickupRate);
@@ -18404,6 +18466,8 @@
             playMarimba(hitC.note, 0, 0.22);
           }
           G.drawing = true;
+          G.passId = ((G.passId || 1) % 60000) + 1;
+          G.passDistAcc = 0;
           G.lastX = x; G.lastY = y; G.fingerX = x; G.fingerY = y;
           if (!hitC) {
             this.stampAndMixSegment(x, y, x + 0.4, y + 0.4, L);
@@ -18412,10 +18476,15 @@
         move: function (x, y, b) {
           if (!G.drawing) return;
           const L = this.getLayout(b);
+          G.passDistAcc = (G.passDistAcc || 0) + dist(G.lastX, G.lastY, x, y);
+          if (G.passDistAcc > 46) {
+            G.passDistAcc = 0;
+            G.passId = ((G.passId || 1) % 60000) + 1;
+          }
           this.stampAndMixSegment(G.lastX, G.lastY, x, y, L);
           G.lastX = x; G.lastY = y; G.fingerX = x; G.fingerY = y;
         },
-        up: function () { G.drawing = false; },
+        up: function () { G.drawing = false; G.passDistAcc = 0; },
         tap: function (x, y, b) {
           if (G.toolTap) { G.toolTap = false; return; }
           const L = this.getLayout(b);
@@ -18433,6 +18502,7 @@
             playMarimba(hitC.note, 0, 0.22);
             return;
           }
+          G.passId = ((G.passId || 1) % 60000) + 1;
           this.stampAndMixSegment(x - 9, y - 5, x + 9, y + 5, L);
         },
         render: function (ctx, W, H, dt, now) {
@@ -18824,7 +18894,8 @@
         },
         down: function (x, y, b) {
           if (G.celebrateUntil || G.overflowWait > 0) return;
-          if (!isDragMode() && dist(x, y, b.cx + 82, b.cy - 18) < 110) {
+          const restPx = b.cx + Math.min(92, b.w * 0.24), restPy = b.cy + 2;
+          if (!isDragMode() && (dist(x, y, restPx, restPy) < 124 || x > b.cx - 10)) {
             G.pouring = true;
           }
         },
@@ -18892,8 +18963,6 @@
           const pourPx = (gcx + gw * 0.12) - pourSpoutOff.x;
           const pourPy = (innerTopY - 14) - pourSpoutOff.y;
 
-          const tiltAmt = Math.abs(getEffTiltX());
-          const tiltPour = !G.celebrateUntil && !G.overflowWait && tiltAmt > 0.22;
           const isHeldDrag = canDragPieces() && DragEngine.activeId === "milk_jug";
           const rimDist = isHeldDrag ? dist(DragEngine.x, DragEngine.y, gcx + gw * 0.15, innerTopY + 8) : 999;
           const liftGain = isHeldDrag ? clamp((restPy - DragEngine.y + 40) / 115, 0, 1) : 0;
@@ -18909,9 +18978,9 @@
             }
           }
 
-          const activePour = !G.celebrateUntil && !G.overflowWait && (G.pouring || G.pourBurst > 0 || tiltPour || dragHoverPour);
-          if (G.pouring || tiltPour || dragHoverPour) {
-            const rate = tiltPour ? (0.22 + tiltAmt * 0.26) : (dragHoverPour ? (0.14 + hoverTiltFactor * 0.26) : 0.30);
+          const activePour = !G.celebrateUntil && !G.overflowWait && (G.pouring || G.pourBurst > 0 || dragHoverPour);
+          if (G.pouring || dragHoverPour) {
+            const rate = dragHoverPour ? (0.16 + hoverTiltFactor * 0.26) : 0.30;
             G.level = clamp(G.level + dt * rate, 0, 1);
             if (Math.abs(G.level - G.goal.frac) < 0.045 || G.level > G.goal.frac + 0.13) {
               resetActiveDrag();
@@ -22439,46 +22508,102 @@
       // --- MUSIC STAGE 1: PARENT BUILD-A-SOUND-ROOM STUDIO ---
       
 
-      // --- MUSIC STAGE 2: FULL-STAGE RAINBOW WOODEN XYLOPHONE ---
+      // --- MUSIC STAGE 2: FULL-STAGE RAINBOW WOODEN XYLOPHONE (+ SECRET SONG TEACHER!) ---
       GAME_HANDLERS.music_xylophone = {
         init: function () { G.bars = [0,0,0,0,0,0,0,0]; G.lastBar = -1; G.playing = false; },
+        pulseBar: function (idx, b) {
+          const clean = clamp(idx | 0, 0, 7);
+          if (!G.bars) G.bars = [0,0,0,0,0,0,0,0];
+          G.bars[clean] = 1.15;
+          playInstrumentVoice("xylophone", clean);
+          if (b) {
+            const padX = b.x + 32, spanW = b.w - 64;
+            const bx = padX + (clean + 0.5) * (spanW / 8);
+            const secretActive = Boolean(window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active);
+            spawnMusicNoteSpark(bx, b.cy + (secretActive ? 22 : 0), XYLOPHONE_COLORS[clean]);
+          }
+        },
         hitBarAt: function (x, y, b, isSwipe) {
           const padX = b.x + 28, spanW = b.w - 56;
-          if (x < padX || x > padX + spanW || y < b.y + 40 || y > b.y + b.h - 30) return;
+          const secretActive = Boolean(window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active);
+          const topGuard = secretActive ? (b.y + 84) : (b.y + 40);
+          if (x < padX || x > padX + spanW || y < topGuard || y > b.y + b.h - 24) return;
           const idx = clamp(Math.floor(((x - padX) / spanW) * 8), 0, 7);
           if (isSwipe && idx === G.lastBar) return;
           G.lastBar = idx;
           G.bars[idx] = 1.0;
           playInstrumentVoice("xylophone", idx);
           spawnMusicNoteSpark(x, y, XYLOPHONE_COLORS[idx]);
+          if (secretActive && typeof window.__PR_SECRET_SONG__.onUserHitBar === "function") {
+            window.__PR_SECRET_SONG__.onUserHitBar(idx, b);
+          }
         },
         down: function (x, y, b) { G.playing = true; G.lastBar = -1; this.hitBarAt(x, y, b, false); },
         move: function (x, y, b) { if (G.playing) this.hitBarAt(x, y, b, true); },
         up: function () { G.playing = false; G.lastBar = -1; },
-        render: function (ctx, W, H, dt) {
+        render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, false);
+          const secret = (window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active) ? window.__PR_SECRET_SONG__ : null;
+          const targetBar = secret ? secret.getCurrentTargetBar() : -1;
+          const centerY = secret ? (b.cy + 34) : b.cy;
+          const maxBarH = secret ? Math.min(262, b.h * 0.58) : Math.min(320, b.h * 0.74);
+          const minBarH = secret ? Math.min(164, b.h * 0.38) : Math.min(196, b.h * 0.48);
           const padX = b.x + 32, spanW = b.w - 64;
           const barW = (spanW / 8) - 8;
           // Honey-oak rails behind the 8 rainbow tone bars
           ctx.fillStyle = "#92400e"; ctx.strokeStyle = "#451a03"; ctx.lineWidth = 3.5;
-          roundRect(ctx, padX - 8, b.cy - 46, spanW + 16, 22, 10); ctx.fill(); ctx.stroke();
-          roundRect(ctx, padX - 8, b.cy + 26, spanW + 16, 22, 10); ctx.fill(); ctx.stroke();
+          roundRect(ctx, padX - 8, centerY - 42, spanW + 16, 20, 10); ctx.fill(); ctx.stroke();
+          roundRect(ctx, padX - 8, centerY + 24, spanW + 16, 20, 10); ctx.fill(); ctx.stroke();
 
+          const pulseT = (now || performance.now()) * 0.0075;
           for (let i = 0; i < 8; i++) {
             G.bars[i] = Math.max(0, G.bars[i] - dt * 3.8);
             const bx = padX + i * (spanW / 8) + 4;
-            const bh = lerp(Math.min(320, b.h * 0.74), Math.min(196, b.h * 0.48), i / 7);
-            const sc = 1 + G.bars[i] * 0.09;
+            const bh = lerp(maxBarH, minBarH, i / 7);
+            const isGuided = (i === targetBar);
+            const guideLift = isGuided ? (0.045 + 0.03 * Math.sin(pulseT)) : 0;
+            const sc = 1 + G.bars[i] * 0.09 + guideLift;
             ctx.save();
-            ctx.translate(bx + barW * 0.5, b.cy);
+            ctx.translate(bx + barW * 0.5, centerY);
             ctx.scale(sc, sc);
+
+            if (isGuided) {
+              ctx.save();
+              ctx.shadowColor = "#fef08a";
+              ctx.shadowBlur = 24 + 8 * Math.sin(pulseT);
+              ctx.fillStyle = "rgba(254, 240, 138, 0.75)";
+              roundRect(ctx, -barW * 0.5 - 5, -bh * 0.5 - 5, barW + 10, bh + 10, 15);
+              ctx.fill();
+              ctx.restore();
+            }
+
             ctx.fillStyle = "rgba(30, 15, 4, 0.25)";
             roundRect(ctx, -barW * 0.5 + 3, -bh * 0.5 + 6, barW, bh, 12); ctx.fill();
             ctx.fillStyle = XYLOPHONE_COLORS[i];
-            ctx.strokeStyle = "#2b1404"; ctx.lineWidth = 3;
+            ctx.strokeStyle = isGuided ? "#fef9c3" : "#2b1404";
+            ctx.lineWidth = isGuided ? 4.5 : 3;
             roundRect(ctx, -barW * 0.5, -bh * 0.5, barW, bh, 12); ctx.fill(); ctx.stroke();
+
+            if (isGuided) {
+              const glowAlpha = 0.34 + 0.22 * Math.sin(pulseT * 1.25);
+              ctx.fillStyle = "rgba(255, 255, 255, " + glowAlpha.toFixed(3) + ")";
+              roundRect(ctx, -barW * 0.5 + 3, -bh * 0.5 + 3, barW - 6, bh - 6, 10);
+              ctx.fill();
+              // Pulsing tap-here beacon ring right on the lit piece
+              const ringR = Math.min(barW * 0.34, 15) + 2.5 * Math.sin(pulseT * 1.4);
+              ctx.fillStyle = "#fffbeb";
+              ctx.strokeStyle = "#b45309";
+              ctx.lineWidth = 2.6;
+              ctx.beginPath();
+              ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+
             // Brass mounting pins
             ctx.fillStyle = "#fde68a";
+            ctx.strokeStyle = "#2b1404";
+            ctx.lineWidth = 2.2;
             [-bh * 0.30, bh * 0.30].forEach(function (py) {
               ctx.beginPath(); ctx.arc(0, py, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             });
@@ -23941,16 +24066,7 @@
                 HopFX.spawnSplash(box.x + box.w * 0.5, box.y + box.h * 0.5, "#fde047", 14);
                 playBrassBell(0);
                 speakOrbie(gl.snd + ", like " + gl.wordEx + "!");
-                StudioMemory.recordMoment({
-                  kind: "sand_trace",
-                  title: "Traced '" + gl.ch + "' in the Sand",
-                  thumb: "",
-                  emoji: "🏖️",
-                  gameId: "sand_draw",
-                  q1: "Ask: 'Can you trace " + (gl.label || gl.ch) + " on my palm with your finger?'",
-                  q2: "Ask what other word starts like '" + gl.wordEx + "'!"
-                });
-                StudioMemory.scheduleLatestMomentThumbCapture("sand_draw");
+                // Single sand-letter traces no longer spam Moments; deep focus (>=3 min in Sand Tray) reports naturally!
                 scheduleGameTimeout(function () {
                   if (G.traceOn) {
                     G.traceIdx = (G.traceIdx + 1) % SAND_TRACE_GLYPHS.length;
@@ -30480,6 +30596,12 @@
         state.mode = "game";
         state.lastGameOpenedAt = performance.now();
         syncTumblingSensorDomButton(false);
+        if (window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active && gm.id !== "music_xylophone") {
+          window.__PR_SECRET_SONG__.closeAndPretendNeverHappened(true);
+        }
+        if (window.__PR_DEEP_FOCUS__ && typeof window.__PR_DEEP_FOCUS__.onEnterActivity === "function") {
+          window.__PR_DEEP_FOCUS__.onEnterActivity(gm.id, gm.title, gm.icon);
+        }
         state.activeGameId = gm.id;
         state.activeGroupId = gm.groupId;
         state.walkthroughMoves = 0;
@@ -30543,6 +30665,12 @@
       }
 
       function returnToRug() {
+        if (window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active) {
+          window.__PR_SECRET_SONG__.closeAndPretendNeverHappened(true);
+        }
+        if (window.__PR_DEEP_FOCUS__ && typeof window.__PR_DEEP_FOCUS__.onLeaveActivity === "function") {
+          window.__PR_DEEP_FOCUS__.onLeaveActivity();
+        }
         state.gameSessionToken = (state.gameSessionToken || 0) + 1;
         Sensors.onClapCallback = null;
         syncTumblingSensorDomButton(false);
@@ -30974,7 +31102,9 @@
       // 13. MODALS: NAME TAG BLOCK, 1-LINE BLACK-INK ORBIE FACE & 43-TOY CHEST
       // =====================================================================
       function syncTopCornerButtons() {
-        document.getElementById("moveModeBtn").classList.toggle("is-active", state.moveMode);
+        state.moveMode = false;
+        const _mvEl = document.getElementById("moveModeBtn");
+        if (_mvEl) _mvEl.classList.toggle("is-active", false);
         document.getElementById("nightModeBtn").classList.toggle("is-active", state.nightMode);
         document.getElementById("soundToggleBtn").innerHTML = state.soundOn
           ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>'
@@ -30984,6 +31114,7 @@
 
       (function wireMoveModeToddlerHoldGuard() {
         const mvBtn = document.getElementById("moveModeBtn");
+        if (!mvBtn) return;
         let mvHoldTimer = null, mvTriggered = false;
         function clearMvHold() { if (mvHoldTimer) { clearTimeout(mvHoldTimer); mvHoldTimer = null; } }
         mvBtn.addEventListener("pointerdown", function () {
@@ -31042,6 +31173,678 @@
           }
         } catch (_e) {}
       });
+
+
+      // =====================================================================
+      // v53: 3-MINUTE SUSTAINED DEEP-FOCUS TRACKER FOR HIGH-SIGNAL PARENT REPORTS
+      // =====================================================================
+      (function installDeepFocusParentTracker() {
+        const FOCUS_THRESHOLD_SEC = 180; // 3 minutes of active engagement in one activity
+        let curId = "";
+        let curTitle = "";
+        let curIcon = "⭐";
+        let activeSec = 0;
+        let lastTouchMs = Date.now();
+        let reportedThisVisit = false;
+
+        ["pointerdown", "pointermove", "keydown", "touchstart"].forEach(function (ev) {
+          window.addEventListener(ev, function () { lastTouchMs = Date.now(); }, { passive: true });
+        });
+
+        setInterval(function () {
+          if (document.hidden) return;
+          const frModal = document.getElementById("firstReadersModal");
+          const inReadingRoom = Boolean(frModal && !frModal.classList.contains("hidden"));
+          if (inReadingRoom) {
+            if (curId !== "nursery_reading_room") {
+              curId = "nursery_reading_room";
+              curTitle = "Nursery Reading Room";
+              curIcon = "📚";
+              activeSec = 0;
+              reportedThisVisit = false;
+            }
+          } else if (state.mode !== "game" || !state.activeGameId) {
+            curId = "";
+            activeSec = 0;
+            reportedThisVisit = false;
+            return;
+          }
+
+          // Count active seconds whenever child interacted within the last 35 seconds
+          if (Date.now() - lastTouchMs > 35000) return;
+          activeSec += 5;
+
+          if (!reportedThisVisit && activeSec >= FOCUS_THRESHOLD_SEC && curId) {
+            const lastRep = (StudioMemory.focusReportedMap && StudioMemory.focusReportedMap[curId]) || 0;
+            if (Date.now() - lastRep < 20 * 60 * 1000) {
+              reportedThisVisit = true;
+              return;
+            }
+            reportedThisVisit = true;
+            if (!StudioMemory.focusReportedMap) StudioMemory.focusReportedMap = {};
+            StudioMemory.focusReportedMap[curId] = Date.now();
+            const mins = Math.max(3, Math.round(activeSec / 60));
+            const snap = (state.mode === "game" && !inReadingRoom) ? StudioMemory.captureStageThumb() : "";
+            StudioMemory.recordMoment({
+              kind: "deep_focus",
+              title: "Focused " + mins + "+ Minutes in " + curTitle,
+              thumb: snap,
+              emoji: curIcon || "🌟",
+              gameId: inReadingRoom ? "" : curId,
+              q1: "They stayed deeply focused in " + curTitle + " for over " + mins + " minutes — ask: 'What were you experimenting with or building?'",
+              q2: "Long stretches of self-chosen focus show where their natural curiosity is strongest right now!"
+            });
+          }
+        }, 5000);
+
+        window.__PR_DEEP_FOCUS__ = {
+          onEnterActivity: function (id, title, icon) {
+            if (curId === id) return;
+            curId = id || "";
+            curTitle = title || "Play Studio";
+            curIcon = icon || "🌟";
+            activeSec = 0;
+            lastTouchMs = Date.now();
+            reportedThisVisit = false;
+          },
+          onLeaveActivity: function () {
+            curId = "";
+            activeSec = 0;
+            reportedThisVisit = false;
+          }
+        };
+      })();
+
+      // =====================================================================
+      // v53: SECRET "TEACH ME HOW TO PLAY A SONG" XYLOPHONE HIDDEN GEM
+      //      - Zero visible buttons during normal play (100% secret!)
+      //      - Triggered anywhere in the app by tapping Orbie & saying
+      //        "teach me how to play a song"
+      //      - Lights up xylophone pieces; shows words note-by-note on Kids
+      //        & Nursery songs; Orbie sings when tapped; big X closes & wipes!
+      // =====================================================================
+      (function installSecretXylophoneSongGem() {
+        // 8-bar C-major diatonic indices:
+        // 0:C4 (Red), 1:D4 (Orange), 2:E4 (Yellow), 3:F4 (Green),
+        // 4:G4 (Sky), 5:A4 (Blue),   6:B4 (Purple), 7:C5 (Pink)
+        const SECRET_SONGS = [
+          // --- KIDS SONGS (with note-synced lyrics!) ---
+          {
+            id: "twinkle", cat: "kids", title: "Twinkle, Twinkle, Little Star",
+            notes: [0,0,4,4,5,5,4, 3,3,2,2,1,1,0, 4,4,3,3,2,2,1, 4,4,3,3,2,2,1, 0,0,4,4,5,5,4, 3,3,2,2,1,1,0],
+            words: ["Twin-","kle,","twin-","kle,","lit-","tle","star,","How","I","won-","der","what","you","are!","Up","a-","bove","the","world","so","high,","Like","a","dia-","mond","in","the","sky,","Twin-","kle,","twin-","kle,","lit-","tle","star,","How","I","won-","der","what","you","are!"],
+            beats: [1,1,1,1,1,1,2, 1,1,1,1,1,1,2, 1,1,1,1,1,1,2, 1,1,1,1,1,1,2, 1,1,1,1,1,1,2, 1,1,1,1,1,1,2]
+          },
+          {
+            id: "mary_lamb", cat: "kids", title: "Mary Had a Little Lamb",
+            notes: [2,1,0,1,2,2,2, 1,1,1, 2,4,4, 2,1,0,1,2,2,2, 2,1,1,2,1,0],
+            words: ["Ma-","ry","had","a","lit-","tle","lamb,","lit-","tle","lamb,","lit-","tle","lamb,","Ma-","ry","had","a","lit-","tle","lamb,","fleece","was","white","as","snow","!"],
+            beats: [1,1,1,1,1,1,2, 1,1,2, 1,1,2, 1,1,1,1,1,1,1, 1,1,1,1,1,2]
+          },
+          {
+            id: "row_boat", cat: "kids", title: "Row, Row, Row Your Boat",
+            notes: [0,0,0,1,2, 2,1,2,3,4, 7,7,4,4,2,2,0,0, 4,3,2,1,0],
+            words: ["Row,","row,","row","your","boat,","Gent-","ly","down","the","stream,","Mer-","ri-","ly,","mer-","ri-","ly,","mer-","ri-","ly,","Life","is","but","a","dream!"].slice(0, 23),
+            beats: [1,1,1,0.7,1.6, 1,0.7,1,0.7,2, 0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8, 1,0.7,1,0.7,2]
+          },
+          {
+            id: "wheels_bus", cat: "kids", title: "The Wheels on the Bus",
+            notes: [0,3,3,3,3,5,7,5,3, 4,2,0, 5,4,3],
+            words: ["The","wheels","on","the","bus","go","round","and","round,","round","and","round,","All","through","town!"],
+            beats: [1,1,0.7,0.7,1,1,1,1,1.6, 1,1,1.6, 1,1,2]
+          },
+          {
+            id: "old_macdonald", cat: "kids", title: "Old MacDonald Had a Farm",
+            notes: [3,3,3,0,1,1,0, 5,5,4,4,3, 0,3,3,3,0,1,1,0, 5,5,4,4,3],
+            words: ["Old","Mac-","Don-","ald","had","a","farm,","E-","I-","E-","I-","O!","And","on","his","farm","he","had","a","cow,","E-","I-","E-","I-","O!"],
+            beats: [1,1,1,1,1,1,2, 1,1,1,1,2, 0.8,1,1,1,1,1,1,2, 1,1,1,1,2]
+          },
+          {
+            id: "itsy_spider", cat: "kids", title: "The Itsy Bitsy Spider",
+            notes: [0,0,0,1,2,2, 2,1,0,1,2,0, 2,2,3,4, 4,3,2,3,4,2, 0,0,1,2, 2,1,0,1,2,0],
+            words: ["The","it-","sy","bit-","sy","spi-","der","climbed","up","the","wa-","ter","spout.","Down","came","the","rain","and","washed","the","spi-","der","out!","Out","came","the","sun","and","dried","up","all","the","rain!"],
+            beats: [0.8,1,0.7,1,0.7,1.5, 1,0.7,1,0.7,1,1.6, 1,1,1,1.6, 1,0.7,1,0.7,1,1.6, 1,1,1,1.6, 1,0.7,1,0.7,1,1.8]
+          },
+          {
+            id: "abc_song", cat: "kids", title: "The ABC Song",
+            notes: [0,0,4,4,5,5,4, 3,3,2,2,1,1,1,1,0, 4,4,3,2,2,1, 4,4,3,2,2,1, 0,0,4,4,5,5,4, 3,3,2,2,1,1,0],
+            words: ["A","B","C","D","E","F","G,","H","I","J","K","L","M","N","O","P,","Q","R","S,","T","U","V,","W,","X,","Y","and","Z,","Now","I","know","my","A","B","C's,","Next","time","won't","you","sing","with","me!","!"],
+            beats: [1,1,1,1,1,1,2, 1,1,1,1,0.6,0.6,0.6,0.6,2, 1,1,1.6,1,1,1.8, 1,1,1.6,1,1,1.8, 1,1,1,1,1,1,2, 1,1,1,1,1,1,2]
+          },
+          {
+            id: "happy_know_it", cat: "kids", title: "If You're Happy and You Know It",
+            notes: [0,0,3,3,3,3,3,3,2,3,4, 0,0,4,4,4,4,4,4,3,4,5, 5,5,6,6,6,6,6,6,4,5,6,5,3,3,5,4,2,1,0],
+            words: ["If","you're","hap-","py","and","you","know","it","clap","your","hands!","If","you're","hap-","py","and","you","know","it","clap","your","hands!","If","you're","hap-","py","and","you","know","it","then","your","face","will","sure-","ly","show","it,","clap","your","hands!"],
+            beats: [0.7,0.7,1,1,1,1,1,1,1,1,2, 0.7,0.7,1,1,1,1,1,1,1,1,2]
+          },
+          {
+            id: "baa_black_sheep", cat: "kids", title: "Baa, Baa, Black Sheep",
+            notes: [0,0,4,4,5,5,5,5,4, 3,3,2,2,1,1,0],
+            words: ["Baa,","baa,","black","sheep,","have","you","a-","ny","wool?","Yes","sir,","yes","sir,","three","bags","full!"],
+            beats: [1,1,1,1,0.7,0.7,0.7,0.7,2, 1,1,1,1,1,1,2]
+          },
+          {
+            id: "london_bridge", cat: "kids", title: "London Bridge Is Falling Down",
+            notes: [4,5,4,3,2,3,4, 1,2,3, 2,3,4, 4,5,4,3,2,3,4, 1,4,2,0],
+            words: ["Lon-","don","Bridge","is","fall-","ing","down,","fall-","ing","down,","fall-","ing","down,","Lon-","don","Bridge","is","fall-","ing","down,","My","fair","la-","dy!"],
+            beats: [1.2,0.6,1,1,1,1,1.8, 1,1,1.8, 1,1,1.8, 1.2,0.6,1,1,1,1,1.8, 1.2,1.2,1,2]
+          },
+
+          // --- PLEASANT NURSERY & LULLABY SONGS ---
+          {
+            id: "brahms_lullaby", cat: "nursery", title: "Brahms' Lullaby (Lullaby & Goodnight)",
+            notes: [2,2,4, 2,2,4, 2,4,7,6,5,5,4, 1,2,3,1, 1,2,3, 1,3,6,5,4,6,7],
+            words: ["Lul-","la-","by","and","good","night,","with","pink","ro-","ses","be-","dight,","Lay","you","down","now","and","rest,","may","your","slum-","ber","be","blest","sweet","good-","night!"],
+            beats: [0.8,0.8,2, 0.8,0.8,2, 0.8,0.8,1.5,1,1,1,2, 0.8,0.8,1.4,1.4, 0.8,0.8,2, 0.8,0.8,1.2,1,1,1,2.2]
+          },
+          {
+            id: "lavenders_blue", cat: "nursery", title: "Lavender's Blue, Dilly Dilly",
+            notes: [0,2,4,4, 3,2,1,0, 0,2,4,4, 5,4,3,2, 0,2,4,4, 3,2,1,0],
+            words: ["La-","ven-","der's","blue,","dil-","ly","dil-","ly,","La-","ven-","der's","green,","When","I","am","king,","dil-","ly","dil-","ly,","You","shall","be","queen!"],
+            beats: [1,1,1.2,1.2, 1,1,1,1.8, 1,1,1.2,1.2, 1,1,1,1.8, 1,1,1.2,1.2, 1,1,1,2]
+          },
+          {
+            id: "frere_jacques", cat: "nursery", title: "Are You Sleeping? (Frère Jacques)",
+            notes: [0,1,2,0, 0,1,2,0, 2,3,4, 2,3,4, 4,5,4,3,2,0, 4,5,4,3,2,0, 0,4,0, 0,4,0],
+            words: ["Are","you","sleep-","ing,","are","you","sleep-","ing,","Bro-","ther","John,","Bro-","ther","John?","Morn-","ing","bells","are","ring-","ing,","Morn-","ing","bells","are","ring-","ing,","Ding","dang","dong!","Ding","dang","dong!"],
+            beats: [1,1,1,1, 1,1,1,1, 1,1,2, 1,1,2, 0.7,0.7,0.7,0.7,1,1, 0.7,0.7,0.7,0.7,1,1, 1,1,2, 1,1,2]
+          },
+          {
+            id: "hush_little_baby", cat: "nursery", title: "Hush, Little Baby",
+            notes: [4,2,2,3,1, 1,2,3,4,4,4, 4,2,2,3,1, 1,2,1,0],
+            words: ["Hush,","lit-","tle","ba-","by,","don't","say","a","word,","Ma-","ma's","gon-","na","buy","you","a","mock-","ing-","bird","!"],
+            beats: [1,1,1,1,1.8, 1,1,1,1,1,1.8, 1,1,1,1,1.8, 1,1,1,2]
+          },
+          {
+            id: "star_light", cat: "nursery", title: "Star Light, Star Bright",
+            notes: [0,2,4,2, 3,5,4,2, 1,3,2,1, 0,2,4,7],
+            words: ["Star","light,","star","bright,","First","star","I","see","to-","night,","Wish","I","may,","wish","I","might!"],
+            beats: [1.2,1.2,1.2,1.6, 1,1,1.2,1.6, 1,1,1,1.5, 1,1,1.2,2.2]
+          },
+          {
+            id: "morning_mood", cat: "nursery", title: "Morning Meadow Lullaby",
+            notes: [4,2,1,0,1,2, 4,2,1,0,1,2,1,2, 4,2,4,5,2,5,4,2,1,0],
+            words: null,
+            beats: [1.2,1.2,1.2,1.2,1.2,1.6, 1.2,1.2,1.2,0.8,0.8,0.8,0.8,1.6, 1.2,1.2,1.2,1.2,1.2,1.2,1.2,1.2,1.2,2.2]
+          },
+
+          // --- MODERN RAP & POP HOOKS (instrumental 8-bar riffs; zero lyrics display) ---
+          {
+            id: "still_dre_riff", cat: "poprap", title: "Still D.R.E. — West Coast Piano Riff",
+            notes: [2,5,7, 2,5,7, 2,5,7, 2,5,7, 1,4,6, 1,4,6, 2,4,6, 2,4,6],
+            words: null,
+            beats: [0.65,0.65,0.8, 0.65,0.65,0.8, 0.65,0.65,0.8, 0.65,0.65,0.9, 0.65,0.65,0.8, 0.65,0.65,0.8, 0.65,0.65,0.8, 0.65,0.65,1.1]
+          },
+          {
+            id: "blinding_lights", cat: "poprap", title: "Blinding Lights — Neon Synth Hook",
+            notes: [1, 1,0,1,2,0,1, 1,0,1,2,0,1, 5,4,2,1,0],
+            words: null,
+            beats: [1.6, 1.2,0.6,0.6,1.1,1.1,1.6, 1.2,0.6,0.6,1.1,1.1,1.6, 0.9,0.9,0.9,0.9,2.0]
+          },
+          {
+            id: "sunflower_bounce", cat: "poprap", title: "Sunflower — Melodic Rap Bounce",
+            notes: [0,2,4,4,2,0, 5,4,2,1,0, 0,2,4,7,5,4, 2,1,0],
+            words: null,
+            beats: [0.8,0.8,1.1,1.1,0.9,1.5, 0.9,0.9,0.9,0.9,1.6, 0.8,0.8,1.0,1.2,1.0,1.4, 0.9,0.9,1.8]
+          },
+          {
+            id: "uptown_funk", cat: "poprap", title: "Uptown Funk — Brass Groove Hook",
+            notes: [1,1,3,4,5,4, 1,1,3,4,1, 1,1,3,4,6,5,4, 3,1,0,1],
+            words: null,
+            beats: [0.8,0.8,0.7,0.8,0.9,1.4, 0.8,0.8,0.7,0.9,1.6, 0.8,0.8,0.7,0.8,0.9,0.9,1.2, 0.7,0.7,0.7,1.8]
+          },
+          {
+            id: "shake_it_off", cat: "poprap", title: "Shake It Off — Pop Chorus Hook",
+            notes: [5,5,4,2,0, 4,4,2,1,0, 2,4,5,4,2, 1,2,1,0],
+            words: null,
+            beats: [0.8,0.8,0.9,0.9,1.5, 0.8,0.8,0.9,0.9,1.5, 0.8,0.8,1.0,0.9,1.4, 0.8,0.8,0.8,1.8]
+          },
+          {
+            id: "humble_piano", cat: "poprap", title: "HUMBLE. — Staccato Piano Riff",
+            notes: [2,2,3,2,0, 2,2,3,2,6, 2,2,3,2,0, 1,1,0,2],
+            words: null,
+            beats: [0.75,0.75,0.7,0.8,1.4, 0.75,0.75,0.7,0.8,1.4, 0.75,0.75,0.7,0.8,1.4, 0.75,0.75,0.75,1.6]
+          }
+        ];
+
+        const CAT_META = [
+          { id: "kids",    label: "Kids Songs" },
+          { id: "nursery", label: "Pleasant Nursery" },
+          { id: "poprap",  label: "Rap & Pop Hooks" }
+        ];
+
+        // Inject crisp secret overlay styling (completely hidden unless secret phrase spoken!)
+        const st = document.createElement("style");
+        st.textContent = [
+          "#prSecretSongRoot.hidden { display: none !important; }",
+          "#prSecretSongRoot { position: fixed; inset: 0; pointer-events: none; z-index: 1650; font-family: 'Nunito', 'Trebuchet MS', system-ui, sans-serif; }",
+          "#prSecretTopStrip { pointer-events: auto; position: absolute; left: 50%; top: max(58px, calc(env(safe-area-inset-top, 10px) + 52px)); transform: translateX(-50%); width: min(620px, calc(100vw - 24px)); background: rgba(255, 252, 242, 0.96); border: 2.5px solid #92400e; border-radius: 20px; padding: 8px 54px 9px 12px; box-shadow: 0 10px 26px rgba(32, 14, 4, 0.28); display: flex; flex-direction: column; gap: 5px; }",
+          "#prSecretBigCloseX { pointer-events: auto; position: absolute; right: 7px; top: 7px; width: 40px; height: 40px; border-radius: 50%; border: 2.5px solid #7f1d1d; background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%); color: #ffffff; font-size: 23px; font-weight: 900; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(127, 29, 29, 0.35); }",
+          "#prSecretBigCloseX:active { transform: scale(0.92); }",
+          ".pr-sec-head-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }",
+          ".pr-sec-pick-btn { border: 2px solid #92400e; background: #fef3c7; color: #451a03; font-weight: 900; font-size: 12.5px; border-radius: 999px; padding: 4px 11px; cursor: pointer; }",
+          ".pr-sec-sing-hint { font-size: 12px; font-weight: 800; color: #065f46; background: #d1fae5; border: 1.5px solid #10b981; border-radius: 999px; padding: 3px 9px; cursor: pointer; }",
+          ".pr-sec-sing-hint.is-singing { background: #fde047; border-color: #ca8a04; color: #451a03; }",
+          ".pr-sec-title { font-size: 13.5px; font-weight: 900; color: #451a03; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }",
+          "#prSecretLyricsLine { min-height: 28px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 9px; border-radius: 12px; background: #fef9ec; border: 1.5px solid #e5c389; font-size: 15px; font-weight: 900; color: #78350f; }",
+          "#prSecretLyricsLine.hidden { display: none !important; }",
+          ".pr-lyr-word { padding: 1px 5px; border-radius: 7px; transition: transform 0.12s ease, background 0.12s ease; color: #78350f; opacity: 0.45; }",
+          ".pr-lyr-word.is-done { opacity: 0.92; color: #451a03; }",
+          ".pr-lyr-word.is-now { opacity: 1; background: #fde047; color: #2b1404; transform: scale(1.1); box-shadow: 0 2px 6px rgba(180, 83, 9, 0.22); }",
+          "#prSecretPickerSheet { pointer-events: auto; position: absolute; left: 50%; top: max(118px, calc(env(safe-area-inset-top, 10px) + 112px)); transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(64vh, 430px); background: #fffdf7; border: 3px solid #78350f; border-radius: 22px; padding: 11px 12px 12px; box-shadow: 0 18px 40px rgba(24, 10, 2, 0.42); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }",
+          "#prSecretPickerSheet.hidden { display: none !important; }",
+          ".pr-sec-cats { display: flex; gap: 6px; flex-wrap: wrap; }",
+          ".pr-sec-cat-tab { flex: 1; min-width: 96px; padding: 6px 8px; border-radius: 999px; border: 2px solid #b45309; background: #fef3c7; color: #5c2d0c; font-size: 12px; font-weight: 900; cursor: pointer; text-align: center; }",
+          ".pr-sec-cat-tab.is-active { background: #b45309; color: #fffdf7; }",
+          "#prSecretSongsList { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 7px; padding: 2px; -webkit-overflow-scrolling: touch; }",
+          ".pr-sec-song-item { text-align: left; padding: 8px 11px; border-radius: 13px; border: 2px solid #d9a05b; background: #fffaf0; color: #451a03; font-size: 13px; font-weight: 900; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px; }",
+          ".pr-sec-song-item.is-selected { border-color: #15803d; background: #dcfce7; color: #064e3b; }"
+        ].join("\n");
+        document.head.appendChild(st);
+
+        const root = document.createElement("div");
+        root.id = "prSecretSongRoot";
+        root.className = "hidden";
+        root.innerHTML =
+          '<div id="prSecretTopStrip">' +
+            '<div class="pr-sec-head-row">' +
+              '<button id="prSecretSongsToggleBtn" class="pr-sec-pick-btn" type="button">Songs &#9662;</button>' +
+              '<span id="prSecretSongTitle" class="pr-sec-title">Pick a song to light up the bars!</span>' +
+              '<button id="prSecretSingPill" class="pr-sec-sing-hint" type="button">Tap Orbie to Sing</button>' +
+            '</div>' +
+            '<div id="prSecretLyricsLine" class="hidden"></div>' +
+            '<button id="prSecretBigCloseX" type="button" title="Close" aria-label="Close secret song teacher">&times;</button>' +
+          '</div>' +
+          '<div id="prSecretPickerSheet" class="hidden">' +
+            '<div id="prSecretCatTabs" class="pr-sec-cats"></div>' +
+            '<div id="prSecretSongsList"></div>' +
+          '</div>';
+        document.body.appendChild(root);
+
+        const songsToggleBtn = document.getElementById("prSecretSongsToggleBtn");
+        const songTitleEl = document.getElementById("prSecretSongTitle");
+        const singPillBtn = document.getElementById("prSecretSingPill");
+        const lyricsLineEl = document.getElementById("prSecretLyricsLine");
+        const bigCloseX = document.getElementById("prSecretBigCloseX");
+        const pickerSheet = document.getElementById("prSecretPickerSheet");
+        const catTabsEl = document.getElementById("prSecretCatTabs");
+        const songsListEl = document.getElementById("prSecretSongsList");
+
+        const S = {
+          active: false,
+          cat: "kids",
+          song: null,
+          stepIdx: 0,
+          pickerOpen: true,
+          singing: false,
+          singTimer: null,
+          singToken: 0,
+          rec: null,
+          recCloseTimer: null
+        };
+
+        // Soft pitched singing voice synth so Orbie sings each melody pitch warmly!
+        function playOrbieSingingVoiceNote(noteIdx, durSec) {
+          if (!state.soundOn) return;
+          const hz = MUSIC_SCALE_HZ[clamp(noteIdx | 0, 0, MUSIC_SCALE_HZ.length - 1)] * 2.0;
+          withAC(function (ac, out) {
+            const t0 = ac.currentTime;
+            const d = clamp(durSec || 0.42, 0.22, 1.1);
+            const osc = ac.createOscillator();
+            const sub = ac.createOscillator();
+            const vib = ac.createOscillator();
+            const vibGain = ac.createGain();
+            const formant = ac.createBiquadFilter();
+            const env = ac.createGain();
+
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(hz, t0);
+            sub.type = "sine";
+            sub.frequency.setValueAtTime(hz * 0.5, t0);
+
+            vib.type = "sine";
+            vib.frequency.setValueAtTime(5.4, t0);
+            vibGain.gain.setValueAtTime(hz * 0.012, t0);
+            vib.connect(vibGain);
+            vibGain.connect(osc.frequency);
+
+            formant.type = "bandpass";
+            formant.frequency.setValueAtTime(Math.min(2400, hz * 1.9), t0);
+            formant.Q.setValueAtTime(2.2, t0);
+
+            env.gain.setValueAtTime(0.001, t0);
+            env.gain.linearRampToValueAtTime(0.20, t0 + 0.045);
+            env.gain.exponentialRampToValueAtTime(0.001, t0 + d);
+
+            osc.connect(formant);
+            formant.connect(env);
+            sub.connect(env);
+            env.connect(out);
+
+            osc.start(t0); sub.start(t0); vib.start(t0);
+            osc.stop(t0 + d + 0.03); sub.stop(t0 + d + 0.03); vib.stop(t0 + d + 0.03);
+          });
+        }
+
+        function stopOrbieSinging() {
+          S.singing = false;
+          S.singToken++;
+          if (S.singTimer) {
+            clearTimeout(S.singTimer);
+            S.singTimer = null;
+          }
+          puppet.speaking = false;
+          stopOrbieSpeech();
+          singPillBtn.classList.remove("is-singing");
+          singPillBtn.textContent = "Tap Orbie to Sing";
+        }
+
+        function renderPicker() {
+          catTabsEl.innerHTML = "";
+          CAT_META.forEach(function (cm) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "pr-sec-cat-tab" + (S.cat === cm.id ? " is-active" : "");
+            b.textContent = cm.label;
+            b.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              S.cat = cm.id;
+              renderPicker();
+            });
+            catTabsEl.appendChild(b);
+          });
+
+          songsListEl.innerHTML = "";
+          SECRET_SONGS.filter(function (sg) { return sg.cat === S.cat; }).forEach(function (sg) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "pr-sec-song-item" + (S.song && S.song.id === sg.id ? " is-selected" : "");
+            btn.innerHTML = "<span>" + sg.title + "</span><span>&#9654;</span>";
+            btn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              selectSecretSong(sg);
+            });
+            songsListEl.appendChild(btn);
+          });
+        }
+
+        function renderLyricsRibbon() {
+          if (!S.song || !Array.isArray(S.song.words) || !S.song.words.length || S.song.cat === "poprap") {
+            lyricsLineEl.classList.add("hidden");
+            lyricsLineEl.innerHTML = "";
+            return;
+          }
+          lyricsLineEl.classList.remove("hidden");
+          // Show a clean 8-word rolling window centered around current step so words appear & highlight as notes play!
+          const words = S.song.words;
+          const total = S.song.notes.length;
+          const cur = clamp(S.stepIdx, 0, total - 1);
+          const winStart = Math.max(0, Math.min(cur - 2, words.length - 8));
+          const winEnd = Math.min(words.length, winStart + 8);
+          let html = "";
+          for (let i = winStart; i < winEnd; i++) {
+            if (i > cur + 1 && !S.singing) break; // Words appear progressively as you play the notes!
+            const cls = i < cur ? "pr-lyr-word is-done" : (i === cur ? "pr-lyr-word is-now" : "pr-lyr-word");
+            html += '<span class="' + cls + '">' + words[i] + "</span>";
+          }
+          lyricsLineEl.innerHTML = html;
+        }
+
+        function selectSecretSong(sg) {
+          stopOrbieSinging();
+          S.song = sg;
+          S.stepIdx = 0;
+          S.pickerOpen = false;
+          pickerSheet.classList.add("hidden");
+          songTitleEl.textContent = sg.title;
+          renderPicker();
+          renderLyricsRibbon();
+          playMarimba(5, 0, 0.22);
+        }
+
+        function advanceSongNote(playedByOrbie) {
+          if (!S.song) return;
+          S.stepIdx++;
+          if (S.stepIdx >= S.song.notes.length) {
+            const finishedSong = S.song;
+            S.stepIdx = 0;
+            renderLyricsRibbon();
+            if (!playedByOrbie) {
+              playSeussHornFanfare();
+              spawnConfettiBurst(28, false);
+              StudioMemory.recordMoment({
+                kind: "special_song",
+                title: "Played '" + finishedSong.title + "' on the Xylophone!",
+                thumb: StudioMemory.captureStageThumb(),
+                emoji: "🌈",
+                gameId: "music_xylophone",
+                q1: "Ask: 'Can you play " + finishedSong.title + " for me on the rainbow xylophone?'",
+                q2: "They followed every lit bar from start to finish!"
+              });
+              speakOrbie("Bravo! You played the whole song!");
+            } else {
+              stopOrbieSinging();
+              speakOrbie("Now try tapping the glowing bars yourself!");
+            }
+            return;
+          }
+          renderLyricsRibbon();
+        }
+
+        function startOrbieSingingSong() {
+          if (!S.active) return;
+          if (!S.song) {
+            selectSecretSong(SECRET_SONGS[0]);
+          }
+          stopOrbieSinging();
+          S.singing = true;
+          const myTok = ++S.singToken;
+          singPillBtn.classList.add("is-singing");
+          singPillBtn.textContent = "Orbie Singing ■";
+          if (S.stepIdx >= S.song.notes.length) S.stepIdx = 0;
+
+          function stepSing() {
+            if (!S.active || !S.singing || S.singToken !== myTok || !S.song) return;
+            if (state.mode !== "game" || state.activeGameId !== "music_xylophone") {
+              stopOrbieSinging();
+              return;
+            }
+            const idx = S.stepIdx;
+            const noteBar = S.song.notes[idx];
+            const beatMult = (S.song.beats && S.song.beats[idx]) ? S.song.beats[idx] : 1;
+            const durMs = Math.round(410 * beatMult);
+            const b = (typeof getBoardRect === "function" && stageW && stageH) ? getBoardRect(stageW, stageH) : null;
+
+            renderLyricsRibbon();
+            puppet.speaking = true;
+            if (GAME_HANDLERS.music_xylophone && GAME_HANDLERS.music_xylophone.pulseBar) {
+              GAME_HANDLERS.music_xylophone.pulseBar(noteBar, b);
+            }
+            playOrbieSingingVoiceNote(noteBar, durMs / 1000);
+
+            // Speak/sing clear lyric words softly on phrase beats for kids & nursery songs using fast browser voice so rhythm stays tight!
+            if (S.song.words && S.song.words[idx] && S.song.cat !== "poprap" && state.soundOn && typeof window.speechSynthesis !== "undefined") {
+              const rawW = String(S.song.words[idx]).replace(/[-,!?.]/g, "").trim();
+              if (rawW && rawW.length >= 2) {
+                try {
+                  window.speechSynthesis.cancel();
+                  const u = new SpeechSynthesisUtterance(rawW);
+                  u.pitch = 1.32 + (noteBar / 14);
+                  u.rate = 1.25;
+                  u.volume = 0.72;
+                  window.speechSynthesis.speak(u);
+                } catch (_se) {}
+              }
+            }
+
+            S.singTimer = setTimeout(function () {
+              if (!S.active || !S.singing || S.singToken !== myTok) return;
+              puppet.speaking = false;
+              advanceSongNote(true);
+              if (S.singing && S.singToken === myTok) {
+                stepSing();
+              }
+            }, durMs);
+          }
+
+          stepSing();
+        }
+
+        function openSecretSongTeacher() {
+          stopSecretVoiceEar();
+          // Close any open overlays (Reading Room, Toy Drawer, Name Tag, Talk About, AAC bar)
+          ["firstReadersModal", "allToysModal", "talkAboutModal", "wallArtZoomModal", "nameModal", "drawOrbieModal"].forEach(function (mid) {
+            const el = document.getElementById(mid);
+            if (el && !el.classList.contains("hidden")) el.classList.add("hidden");
+          });
+          hideOrbieAacBar();
+
+          if (state.mode !== "game" || state.activeGameId !== "music_xylophone") {
+            openGameById("music_xylophone");
+          }
+          S.active = true;
+          S.pickerOpen = true;
+          if (!S.song) {
+            S.song = SECRET_SONGS[0];
+            S.stepIdx = 0;
+          }
+          songTitleEl.textContent = S.song ? S.song.title : "Pick a song to light up the bars!";
+          root.classList.remove("hidden");
+          pickerSheet.classList.remove("hidden");
+          renderPicker();
+          renderLyricsRibbon();
+          speakOrbie("Shh! Secret song studio! Pick any song and follow the glowing bars, or tap me to sing!");
+        }
+
+        function closeAndPretendNeverHappened(silent) {
+          stopOrbieSinging();
+          S.active = false;
+          S.song = null;
+          S.stepIdx = 0;
+          S.pickerOpen = false;
+          root.classList.add("hidden");
+          pickerSheet.classList.add("hidden");
+          lyricsLineEl.classList.add("hidden");
+          lyricsLineEl.innerHTML = "";
+          if (!silent) {
+            playWoodClack(0.95);
+          }
+        }
+
+        function matchesSecretSongPhrase(transcript) {
+          const t = String(transcript || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+          if (!t) return false;
+          if (t.indexOf("teach me how to play a song") !== -1) return true;
+          if (t.indexOf("teach me to play a song") !== -1) return true;
+          if (t.indexOf("teach me how to play") !== -1 && t.indexOf("song") !== -1) return true;
+          if (t.indexOf("teach me a song") !== -1) return true;
+          if (t.indexOf("how to play a song") !== -1) return true;
+          return false;
+        }
+
+        function stopSecretVoiceEar() {
+          if (S.recCloseTimer) {
+            clearTimeout(S.recCloseTimer);
+            S.recCloseTimer = null;
+          }
+          if (S.rec) {
+            const r = S.rec;
+            S.rec = null;
+            try { r.onresult = null; r.onend = null; r.onerror = null; r.stop(); } catch (_e) {}
+          }
+        }
+
+        function armSecretVoiceEar() {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) return;
+          stopSecretVoiceEar();
+          let windowOpenUntil = Date.now() + 8500;
+          function spinRecognizer() {
+            if (Date.now() >= windowOpenUntil || S.active) return;
+            try {
+              const rec = new SR();
+              S.rec = rec;
+              rec.lang = "en-US";
+              rec.continuous = true;
+              rec.interimResults = true;
+              rec.maxAlternatives = 3;
+              rec.onresult = function (ev) {
+                for (let i = 0; i < ev.results.length; i++) {
+                  const res = ev.results[i];
+                  for (let a = 0; a < res.length; a++) {
+                    const txt = res[a] && res[a].transcript;
+                    if (matchesSecretSongPhrase(txt)) {
+                      windowOpenUntil = 0;
+                      openSecretSongTeacher();
+                      return;
+                    }
+                  }
+                }
+              };
+              rec.onerror = function () {};
+              rec.onend = function () {
+                if (S.rec === rec) S.rec = null;
+                if (Date.now() < windowOpenUntil && !S.active) {
+                  setTimeout(spinRecognizer, 180);
+                }
+              };
+              rec.start();
+            } catch (_err) {}
+          }
+          spinRecognizer();
+          S.recCloseTimer = setTimeout(function () {
+            windowOpenUntil = 0;
+            stopSecretVoiceEar();
+          }, 8600);
+        }
+
+        songsToggleBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          S.pickerOpen = !S.pickerOpen;
+          pickerSheet.classList.toggle("hidden", !S.pickerOpen);
+          if (S.pickerOpen) renderPicker();
+        });
+
+        singPillBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          if (S.singing) stopOrbieSinging();
+          else startOrbieSingingSong();
+        });
+
+        bigCloseX.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          closeAndPretendNeverHappened(false);
+        });
+
+        window.__PR_SECRET_SONG__ = {
+          get active() { return S.active; },
+          armSecretVoiceEar: armSecretVoiceEar,
+          openSecretSongTeacher: openSecretSongTeacher,
+          closeAndPretendNeverHappened: closeAndPretendNeverHappened,
+          toggleOrbieSing: function () {
+            if (S.singing) stopOrbieSinging();
+            else startOrbieSingingSong();
+          },
+          getCurrentTargetBar: function () {
+            if (!S.active || !S.song || S.pickerOpen) return -1;
+            return S.song.notes[clamp(S.stepIdx, 0, S.song.notes.length - 1)];
+          },
+          onUserHitBar: function (barIdx) {
+            if (!S.active || !S.song) return;
+            if (S.pickerOpen) {
+              S.pickerOpen = false;
+              pickerSheet.classList.add("hidden");
+            }
+            if (S.singing) {
+              stopOrbieSinging();
+            }
+            const expected = S.song.notes[clamp(S.stepIdx, 0, S.song.notes.length - 1)];
+            if (barIdx === expected) {
+              advanceSongNote(false);
+            }
+          }
+        };
+      })();
 
       document.getElementById("backToRugBtn").addEventListener("click", returnToRug);
       document.getElementById("miniOrbieBtn").addEventListener("click", toggleOrbieTap);
@@ -39840,6 +40643,9 @@
             }
           }
           return;
+        }
+        if (window.__PR_SECRET_SONG__ && typeof window.__PR_SECRET_SONG__.armSecretVoiceEar === "function") {
+          window.__PR_SECRET_SONG__.armSecretVoiceEar();
         }
         if (orbiePuppet.speaking) {
           startNewSpeechRun();
