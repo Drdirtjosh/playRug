@@ -5143,6 +5143,66 @@
       let masterGain = null;
       let iosUnlocked = false;
       let silentUnlockAudio = null;
+      let speechRecEarActive = false;
+      let needsPostSpeechGestureRebuild = false;
+
+      function rebuildSharedSpeakerContextNow() {
+        if (typeof document !== "undefined" && document.hidden) return;
+        if (speechRecEarActive) return;
+        // Force iOS native AVAudioSession out of PlayAndRecord/VoiceChat earpiece mode back to Playback loudspeaker
+        try {
+          const wantPlay = !(typeof Sensors !== "undefined" && Sensors && Sensors.micActive);
+          if (wantPlay && navigator.audioSession) {
+            try { navigator.audioSession.type = "ambient"; } catch (_asA) {}
+            try { navigator.audioSession.type = "playback"; } catch (_asP) {}
+          }
+        } catch (_asErr) {}
+
+        // Close earpiece-tainted AudioContext so iOS binds the new AudioContext to the bottom media speaker
+        if (sharedAC) {
+          const staleAC = sharedAC;
+          sharedAC = null;
+          masterGain = null;
+          try {
+            if (activeSpeechBufSrc) {
+              try { activeSpeechBufSrc.onended = null; activeSpeechBufSrc.stop(0); activeSpeechBufSrc.disconnect(); } catch (_sb) {}
+              activeSpeechBufSrc = null;
+            }
+          } catch (_sb2) {}
+          try { staleAC.close().catch(function () {}); } catch (_clErr) {}
+        }
+        iosUnlocked = false;
+        unlockAudioNow();
+        try {
+          if (silentUnlockAudio) {
+            silentUnlockAudio.currentTime = 0;
+            const p = silentUnlockAudio.play();
+            if (p && p.catch) p.catch(function () {});
+          }
+        } catch (_suErr) {}
+      }
+
+      window.__prSetSpeechRecEarActive = function (on) {
+        speechRecEarActive = Boolean(on);
+        if (speechRecEarActive) {
+          needsPostSpeechGestureRebuild = true;
+        }
+      };
+
+      window.__prRecoverSpeakerAfterSpeechRec = function () {
+        speechRecEarActive = false;
+        needsPostSpeechGestureRebuild = true;
+        setTimeout(function () {
+          if (!speechRecEarActive) rebuildSharedSpeakerContextNow();
+        }, 95);
+        setTimeout(function () {
+          if (!speechRecEarActive && (!sharedAC || sharedAC.state !== "running")) {
+            unlockAudioNow();
+          } else if (!speechRecEarActive && navigator.audioSession) {
+            try { navigator.audioSession.type = "playback"; } catch (_p2) {}
+          }
+        }, 265);
+      };
 
       function buildSilentWavDataUri() {
         // 85ms 24kHz 16-bit mono silent PCM WAV to unlock iOS hardware media channel
@@ -5160,12 +5220,22 @@
         return "data:audio/wav;base64," + btoa(bin);
       }
 
-      function unlockAudioNow() {
+      function unlockAudioNow(ev) {
         if (typeof document !== "undefined" && document.hidden) return;
+        const isUserGesture = Boolean(ev && ev.type);
+        if (isUserGesture && needsPostSpeechGestureRebuild && !speechRecEarActive) {
+          needsPostSpeechGestureRebuild = false;
+          rebuildSharedSpeakerContextNow();
+          return;
+        }
         try {
-          const wantAudioType = (typeof Sensors !== "undefined" && Sensors && Sensors.micActive) ? "play-and-record" : "playback";
-          if (navigator.audioSession && navigator.audioSession.type !== wantAudioType) {
-            navigator.audioSession.type = wantAudioType;
+          const wantAudioType = (speechRecEarActive || (typeof Sensors !== "undefined" && Sensors && Sensors.micActive)) ? "play-and-record" : "playback";
+          if (navigator.audioSession) {
+            if (wantAudioType === "playback" && navigator.audioSession.type !== "playback") {
+              navigator.audioSession.type = "playback";
+            } else if (wantAudioType !== "playback" && navigator.audioSession.type !== wantAudioType) {
+              navigator.audioSession.type = wantAudioType;
+            }
           }
         } catch (_e) {}
         if (!sharedAC) {
@@ -22370,13 +22440,34 @@
         withAC(function (ac, out) {
           const t0 = ac.currentTime;
           if (kind === "xylophone") {
-            const o1 = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
-            o1.type = "sine"; o1.frequency.setValueAtTime(hz, t0);
-            o2.type = "triangle"; o2.frequency.setValueAtTime(hz * 3.0, t0);
-            const g2 = ac.createGain(); g2.gain.setValueAtTime(0.08, t0); g2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
-            g.gain.setValueAtTime(0.32, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.65);
-            o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(out);
-            o1.start(t0); o2.start(t0); o1.stop(t0 + 0.68); o2.stop(t0 + 0.12);
+            const o1 = ac.createOscillator(), oOct = ac.createOscillator(), oWood = ac.createOscillator(), oClick = ac.createOscillator();
+            const gMain = ac.createGain(), gOct = ac.createGain(), gWood = ac.createGain(), gClick = ac.createGain();
+            o1.type = "triangle"; o1.frequency.setValueAtTime(hz, t0);
+            oOct.type = "sine"; oOct.frequency.setValueAtTime(hz * 2.0, t0);
+            oWood.type = "triangle"; oWood.frequency.setValueAtTime(hz * 3.0, t0);
+            oClick.type = "sine"; oClick.frequency.setValueAtTime(Math.min(4200, hz * 4.0), t0);
+
+            gMain.gain.setValueAtTime(0.001, t0);
+            gMain.gain.linearRampToValueAtTime(0.64, t0 + 0.006);
+            gMain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.74);
+
+            gOct.gain.setValueAtTime(0.38, t0);
+            gOct.gain.exponentialRampToValueAtTime(0.001, t0 + 0.50);
+
+            gWood.gain.setValueAtTime(0.22, t0);
+            gWood.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+
+            gClick.gain.setValueAtTime(0.15, t0);
+            gClick.gain.exponentialRampToValueAtTime(0.001, t0 + 0.045);
+
+            o1.connect(gMain);
+            oOct.connect(gOct); gOct.connect(gMain);
+            oWood.connect(gWood); gWood.connect(gMain);
+            oClick.connect(gClick); gClick.connect(gMain);
+            gMain.connect(out);
+
+            o1.start(t0); oOct.start(t0); oWood.start(t0); oClick.start(t0);
+            o1.stop(t0 + 0.77); oOct.stop(t0 + 0.53); oWood.stop(t0 + 0.19); oClick.stop(t0 + 0.06);
           } else if (kind === "guitar" || kind === "harp") {
             const o1 = ac.createOscillator(), o2 = ac.createOscillator(), flt = ac.createBiquadFilter(), g = ac.createGain();
             o1.type = "sawtooth"; o1.frequency.setValueAtTime(hz, t0);
@@ -31502,46 +31593,52 @@
           recCloseTimer: null
         };
 
-        // Soft pitched singing voice synth so Orbie sings each melody pitch warmly!
+        // Rich, full-volume pitched singing voice synth so Orbie sings each melody pitch loudly & warmly!
         function playOrbieSingingVoiceNote(noteIdx, durSec) {
           if (!state.soundOn) return;
           const hz = MUSIC_SCALE_HZ[clamp(noteIdx | 0, 0, MUSIC_SCALE_HZ.length - 1)] * 2.0;
           withAC(function (ac, out) {
             const t0 = ac.currentTime;
-            const d = clamp(durSec || 0.42, 0.22, 1.1);
+            const d = clamp(durSec || 0.42, 0.24, 1.15);
             const osc = ac.createOscillator();
-            const sub = ac.createOscillator();
+            const bodyOsc = ac.createOscillator();
             const vib = ac.createOscillator();
             const vibGain = ac.createGain();
             const formant = ac.createBiquadFilter();
+            const bodyGain = ac.createGain();
             const env = ac.createGain();
 
             osc.type = "triangle";
             osc.frequency.setValueAtTime(hz, t0);
-            sub.type = "sine";
-            sub.frequency.setValueAtTime(hz * 0.5, t0);
+            bodyOsc.type = "sine";
+            bodyOsc.frequency.setValueAtTime(hz * 0.5, t0);
+            bodyGain.gain.setValueAtTime(0.55, t0);
 
             vib.type = "sine";
-            vib.frequency.setValueAtTime(5.4, t0);
-            vibGain.gain.setValueAtTime(hz * 0.012, t0);
+            vib.frequency.setValueAtTime(5.3, t0);
+            vibGain.gain.setValueAtTime(hz * 0.013, t0);
             vib.connect(vibGain);
             vibGain.connect(osc.frequency);
 
-            formant.type = "bandpass";
-            formant.frequency.setValueAtTime(Math.min(2400, hz * 1.9), t0);
-            formant.Q.setValueAtTime(2.2, t0);
+            // Peaking vocal formant boost (+7.5 dB) instead of narrow bandpass so full melody volume projects clearly!
+            formant.type = "peaking";
+            formant.frequency.setValueAtTime(Math.min(2300, hz * 1.95), t0);
+            formant.Q.setValueAtTime(1.5, t0);
+            formant.gain.setValueAtTime(7.5, t0);
 
             env.gain.setValueAtTime(0.001, t0);
-            env.gain.linearRampToValueAtTime(0.20, t0 + 0.045);
+            env.gain.linearRampToValueAtTime(0.58, t0 + 0.032);
+            env.gain.setValueAtTime(0.52, t0 + Math.min(d * 0.55, d - 0.04));
             env.gain.exponentialRampToValueAtTime(0.001, t0 + d);
 
             osc.connect(formant);
             formant.connect(env);
-            sub.connect(env);
+            bodyOsc.connect(bodyGain);
+            bodyGain.connect(env);
             env.connect(out);
 
-            osc.start(t0); sub.start(t0); vib.start(t0);
-            osc.stop(t0 + d + 0.03); sub.stop(t0 + d + 0.03); vib.stop(t0 + d + 0.03);
+            osc.start(t0); bodyOsc.start(t0); vib.start(t0);
+            osc.stop(t0 + d + 0.04); bodyOsc.stop(t0 + d + 0.04); vib.stop(t0 + d + 0.04);
           });
         }
 
@@ -31656,6 +31753,9 @@
             selectSecretSong(SECRET_SONGS[0]);
           }
           stopOrbieSinging();
+          if (typeof window.speechSynthesis !== "undefined") {
+            try { window.speechSynthesis.cancel(); } catch (_sc) {}
+          }
           S.singing = true;
           const myTok = ++S.singToken;
           singPillBtn.classList.add("is-singing");
@@ -31681,20 +31781,8 @@
             }
             playOrbieSingingVoiceNote(noteBar, durMs / 1000);
 
-            // Speak/sing clear lyric words softly on phrase beats for kids & nursery songs using fast browser voice so rhythm stays tight!
-            if (S.song.words && S.song.words[idx] && S.song.cat !== "poprap" && state.soundOn && typeof window.speechSynthesis !== "undefined") {
-              const rawW = String(S.song.words[idx]).replace(/[-,!?.]/g, "").trim();
-              if (rawW && rawW.length >= 2) {
-                try {
-                  window.speechSynthesis.cancel();
-                  const u = new SpeechSynthesisUtterance(rawW);
-                  u.pitch = 1.32 + (noteBar / 14);
-                  u.rate = 1.25;
-                  u.volume = 1.0;
-                  window.speechSynthesis.speak(u);
-                } catch (_se) {}
-              }
-            }
+            // Never invoke window.speechSynthesis per note — on iOS Safari, speechSynthesis triggers
+            // hardware -15 dB WebAudio ducking every 410ms and mutes the xylophone + singing synth!
 
             S.singTimer = setTimeout(function () {
               if (!S.active || !S.singing || S.singToken !== myTok) return;
@@ -31732,7 +31820,12 @@
           pickerSheet.classList.remove("hidden");
           renderPicker();
           renderLyricsRibbon();
-          speakOrbie("Shh! Secret song studio! Pick any song and follow the glowing bars, or tap me to sing!");
+          // Wait 290ms for iOS SFSpeechRecognizer teardown & loudspeaker AudioContext rebuild before speaking!
+          setTimeout(function () {
+            if (S.active) {
+              speakOrbie("Shh! Secret song studio! Pick any song and follow the glowing bars, or tap me to sing!");
+            }
+          }, 290);
         }
 
         function closeAndPretendNeverHappened(silent) {
@@ -31761,28 +31854,44 @@
           return false;
         }
 
-        function stopSecretVoiceEar() {
+        function stopSecretVoiceEar(skipRecovery) {
           if (S.recCloseTimer) {
             clearTimeout(S.recCloseTimer);
             S.recCloseTimer = null;
           }
+          const hadRec = Boolean(S.rec || S.hadRecSession);
+          S.hadRecSession = false;
           if (S.rec) {
             const r = S.rec;
             S.rec = null;
-            try { r.onresult = null; r.onend = null; r.onerror = null; r.stop(); } catch (_e) {}
+            try { r.onresult = null; r.onend = null; r.onerror = null; } catch (_e0) {}
+            try { if (typeof r.abort === "function") r.abort(); } catch (_e1) {}
+            try { r.stop(); } catch (_e2) {}
+          }
+          if (!skipRecovery && hadRec && typeof window.__prRecoverSpeakerAfterSpeechRec === "function") {
+            window.__prRecoverSpeakerAfterSpeechRec();
+          } else if (typeof window.__prSetSpeechRecEarActive === "function") {
+            window.__prSetSpeechRecEarActive(false);
           }
         }
 
         function armSecretVoiceEar() {
           const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-          if (!SR) return;
-          stopSecretVoiceEar();
-          let windowOpenUntil = Date.now() + 8500;
+          if (!SR || S.active) return;
+          stopSecretVoiceEar(true);
+          let windowOpenUntil = Date.now() + 7200;
           function spinRecognizer() {
-            if (Date.now() >= windowOpenUntil || S.active) return;
+            if (Date.now() >= windowOpenUntil || S.active) {
+              stopSecretVoiceEar(false);
+              return;
+            }
             try {
               const rec = new SR();
               S.rec = rec;
+              S.hadRecSession = true;
+              if (typeof window.__prSetSpeechRecEarActive === "function") {
+                window.__prSetSpeechRecEarActive(true);
+              }
               rec.lang = "en-US";
               rec.continuous = true;
               rec.interimResults = true;
@@ -31805,16 +31914,20 @@
                 if (S.rec === rec) S.rec = null;
                 if (Date.now() < windowOpenUntil && !S.active) {
                   setTimeout(spinRecognizer, 180);
+                } else if (!S.rec) {
+                  stopSecretVoiceEar(false);
                 }
               };
               rec.start();
-            } catch (_err) {}
+            } catch (_err) {
+              stopSecretVoiceEar(false);
+            }
           }
           spinRecognizer();
           S.recCloseTimer = setTimeout(function () {
             windowOpenUntil = 0;
-            stopSecretVoiceEar();
-          }, 8600);
+            stopSecretVoiceEar(false);
+          }, 7300);
         }
 
         songsToggleBtn.addEventListener("click", function (ev) {
@@ -32738,10 +32851,10 @@
         if (navigator.audioSession && navigator.audioSession.type !== "playback") {
           try { navigator.audioSession.type = "playback"; } catch (_as) {}
         }
-        if (!audioCtx && window.__playRugSharedAC && window.__playRugSharedAC.state !== "closed") {
+        if ((!audioCtx || audioCtx.state === "closed" || (window.__playRugSharedAC && window.__playRugSharedAC.state !== "closed" && audioCtx !== window.__playRugSharedAC)) && window.__playRugSharedAC && window.__playRugSharedAC.state !== "closed") {
           audioCtx = window.__playRugSharedAC;
         }
-        if (!audioCtx) {
+        if (!audioCtx || audioCtx.state === "closed") {
           var AC = window.AudioContext || window.webkitAudioContext;
           if (AC) audioCtx = new AC();
         }

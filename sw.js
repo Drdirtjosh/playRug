@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v54-loud-clear";
+const CACHE_NAME = "playrug-pwa-v55-xylo-secret-loud";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
