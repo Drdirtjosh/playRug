@@ -7873,8 +7873,8 @@
         const gm = (state.mode === "game" && state.activeGameId) ? ALL_GAMES_BY_ID[state.activeGameId] : null;
         const gameWantsMic = Boolean(gm && (gm.sensor === "mic" || gm.id === "tumbling_coach_relay"));
         const gameWantsCam = Boolean(gm && (gm.sensor === "cam" || gm.id === "tumbling_coach_relay"));
-        const wantMicNow = !Sensors.userMutedMic && (gameWantsMic || Boolean(puppet && puppet.listening));
-        const wantCamNow = !Sensors.userMutedCam && gameWantsCam;
+        const wantMicNow = !Sensors.userMutedMic && (gameWantsMic || Boolean(puppet && puppet.listening) || Boolean(Sensors.calibrationTestingMic));
+        const wantCamNow = !Sensors.userMutedCam && (gameWantsCam || Boolean(Sensors.calibrationTestingCam));
 
         if (hasLiveHeldTrack(Sensors.micStream, "audio")) {
           Sensors.micStream.getAudioTracks().forEach(function (t) { t.enabled = wantMicNow; });
@@ -43996,8 +43996,8 @@
 
 
       // =====================================================================
-      // PLAYRUG v61: ACTIVITY ROOM 3-SECOND-HOLD + MULTIPLICATION GATE
-      // LIVE SENSOR CALIBRATION STUDIO (Rolling Tilt Ball + Live Sound/Motion Bars)
+      // PLAYRUG v62: ACTIVITY ROOM 3-SECOND-HOLD + MULTIPLICATION GATE
+      // LIVE SENSOR CALIBRATION WITH INDIVIDUAL PER-SENSOR PERMISSION BUTTONS
       // =====================================================================
       (function installActivityRoomCalibrationStudio() {
         const holdBtn = document.getElementById("activityCalHoldBtn");
@@ -44009,9 +44009,9 @@
         overlay.className = "hidden";
         overlay.setAttribute("role", "dialog");
         overlay.setAttribute("aria-modal", "true");
-        overlay.style.cssText = "position:fixed;inset:0;z-index:9600;background:rgba(24,13,5,0.66);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;";
+        overlay.style.cssText = "position:fixed;inset:0;z-index:9600;background:rgba(24,13,5,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px;";
         overlay.innerHTML =
-          '<div id="prCalCard" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;background:linear-gradient(180deg,#fffdf7 0%,#fef3c7 100%);border:3px solid #92400e;border-radius:24px;padding:18px;box-shadow:0 18px 42px rgba(0,0,0,0.38);font-family:\'Trebuchet MS\',sans-serif;color:#2d1606;">' +
+          '<div id="prCalCard" style="width:100%;max-width:520px;max-height:92vh;overflow-y:auto;background:linear-gradient(180deg,#fffdf7 0%,#fef3c7 100%);border:3px solid #92400e;border-radius:24px;padding:16px 17px;box-shadow:0 18px 42px rgba(0,0,0,0.40);font-family:\'Trebuchet MS\',sans-serif;color:#2d1606;">' +
             // STEP 1: EASY MULTIPLICATION GATE
             '<div id="prCalMathPane">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
@@ -44024,19 +44024,19 @@
               '<div id="prCalMathMsg" style="min-height:18px;margin-top:8px;text-align:center;font-size:12.5px;font-weight:800;color:#b91c1c;"></div>' +
             '</div>' +
 
-            // STEP 2: LIVE CALIBRATION SLIDERS + ROLLING BALL & SOUND/MOTION BARS
+            // STEP 2: INDIVIDUAL PERMISSION BUTTONS + LIVE CALIBRATION SLIDERS & METERS
             '<div id="prCalSlidersPane" class="hidden">' +
-              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
                 '<div style="font-size:17px;font-weight:900;color:#451a03;">&#9881;&#65039; Phone Sensor Calibration</div>' +
                 '<button type="button" id="prCalCloseBtn2" style="border:none;background:#fde68a;color:#78350f;font-weight:900;font-size:15px;width:32px;height:32px;border-radius:999px;cursor:pointer;">&#10005;</button>' +
               '</div>' +
-              '<p style="margin:0 0 10px;font-size:12px;color:#78350f;font-weight:700;line-height:1.35;">Adjust sensitivity for this device and test right beside each slider. Green line = trigger point.</p>' +
-              '<button type="button" id="prCalEnableAllBtn" style="width:100%;margin-bottom:12px;padding:8px 12px;border-radius:12px;border:2px solid #15803d;background:#dcfce7;color:#14532d;font-size:12.5px;font-weight:900;cursor:pointer;">&#128267; Turn On Mic, Tilt &amp; Camera to Test Live</button>' +
+              '<p style="margin:0 0 10px;font-size:12px;color:#78350f;font-weight:700;line-height:1.35;">Tap each sensor\'s permission button below to request access one-by-one, then tune sensitivity right beside its live meter.</p>' +
 
-              // 1. TILT + LIVE ROLLING BALL
-              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:10px;">' +
-                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
-                  '<span>1. Tilt Balance Sensitivity</span><span id="prCalTiltVal">1.00x</span>' +
+              // 1. TILT + INDIVIDUAL PERMISSION BUTTON + LIVE ROLLING BALL
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:10px 11px;margin-bottom:9px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px;">' +
+                  '<div style="font-size:13px;font-weight:900;">1. Tilt Balance (<span id="prCalTiltVal">1.00x</span>)</div>' +
+                  '<button type="button" id="prPermTiltBtn" style="padding:5px 10px;border-radius:999px;border:1.8px solid #b45309;background:#fef3c7;color:#78350f;font-size:11.5px;font-weight:900;cursor:pointer;">&#128275; Allow Tilt Sensor</button>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:10px;">' +
                   '<input id="prCalTiltRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#d97706;" />' +
@@ -44045,12 +44045,14 @@
                     '<div id="prCalTiltBall" style="position:absolute;top:4px;left:55px;width:18px;height:18px;border-radius:999px;background:radial-gradient(circle at 35% 30%,#fde047,#d97706);border:2px solid #451a03;"></div>' +
                   '</div>' +
                 '</div>' +
+                '<div id="prPermTiltHint" style="font-size:11px;font-weight:700;color:#92400e;margin-top:4px;"></div>' +
               '</div>' +
 
-              // 2. BLOW & SOUND + LIVE EFFECTIVENESS BAR
-              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:10px;">' +
-                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
-                  '<span>2. Blow &amp; Sound (Mic)</span><span id="prCalBlowVal">1.00x</span>' +
+              // 2. BLOW & SOUND (MICROPHONE) + INDIVIDUAL PERMISSION BUTTON + LIVE BAR
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:10px 11px;margin-bottom:9px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px;">' +
+                  '<div style="font-size:13px;font-weight:900;">2. Blow &amp; Sound Mic (<span id="prCalBlowVal">1.00x</span>)</div>' +
+                  '<button type="button" id="prPermMicBtn" style="padding:5px 10px;border-radius:999px;border:1.8px solid #0369a1;background:#e0f2fe;color:#075985;font-size:11.5px;font-weight:900;cursor:pointer;">&#127908; Allow Microphone</button>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:10px;">' +
                   '<input id="prCalBlowRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#0284c7;" />' +
@@ -44059,12 +44061,14 @@
                     '<div style="position:absolute;left:35%;top:0;bottom:0;width:2.5px;background:#15803d;"></div>' +
                   '</div>' +
                 '</div>' +
+                '<div id="prPermMicHint" style="font-size:11px;font-weight:700;color:#075985;margin-top:4px;"></div>' +
               '</div>' +
 
-              // 3. FLOOR STEP & MOTION + LIVE BOUNCE BAR
-              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:10px;">' +
-                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
-                  '<span>3. Floor Stomp &amp; Step Motion</span><span id="prCalMotionVal">1.00x</span>' +
+              // 3. FLOOR STOMP & STEP MOTION + INDIVIDUAL PERMISSION BUTTON + LIVE BAR
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:10px 11px;margin-bottom:9px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px;">' +
+                  '<div style="font-size:13px;font-weight:900;">3. Floor Stomp &amp; Motion (<span id="prCalMotionVal">1.00x</span>)</div>' +
+                  '<button type="button" id="prPermMotionBtn" style="padding:5px 10px;border-radius:999px;border:1.8px solid #15803d;background:#dcfce7;color:#14532d;font-size:11.5px;font-weight:900;cursor:pointer;">&#128243; Allow Motion Sensor</button>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:10px;">' +
                   '<input id="prCalMotionRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#16a34a;" />' +
@@ -44073,12 +44077,14 @@
                     '<div style="position:absolute;left:42%;top:0;bottom:0;width:2.5px;background:#15803d;"></div>' +
                   '</div>' +
                 '</div>' +
+                '<div id="prPermMotionHint" style="font-size:11px;font-weight:700;color:#14532d;margin-top:4px;"></div>' +
               '</div>' +
 
-              // 4. CAMERA RUN/JUMP MOTION + LIVE BAR
-              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:12px;">' +
-                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
-                  '<span>4. Camera Run &amp; Jump</span><span id="prCalCamVal">1.00x</span>' +
+              // 4. CAMERA RUN & JUMP + INDIVIDUAL PERMISSION BUTTON + LIVE BAR
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:10px 11px;margin-bottom:12px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px;">' +
+                  '<div style="font-size:13px;font-weight:900;">4. Camera Run &amp; Jump (<span id="prCalCamVal">1.00x</span>)</div>' +
+                  '<button type="button" id="prPermCamBtn" style="padding:5px 10px;border-radius:999px;border:1.8px solid #c2410c;background:#ffedd5;color:#9a3412;font-size:11.5px;font-weight:900;cursor:pointer;">&#128247; Allow Camera</button>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:10px;">' +
                   '<input id="prCalCamRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#ea580c;" />' +
@@ -44087,6 +44093,7 @@
                     '<div style="position:absolute;left:32%;top:0;bottom:0;width:2.5px;background:#15803d;"></div>' +
                   '</div>' +
                 '</div>' +
+                '<div id="prPermCamHint" style="font-size:11px;font-weight:700;color:#9a3412;margin-top:4px;"></div>' +
               '</div>' +
 
               '<div style="display:flex;justify-content:space-between;gap:8px;">' +
@@ -44109,6 +44116,144 @@
           isHolding = false;
           if (holdRaf) { cancelAnimationFrame(holdRaf); holdRaf = 0; }
           if (holdFill) holdFill.style.width = "0%";
+        }
+
+        function setBtnVisual(btnEl, granted, grantedText, askText) {
+          if (!btnEl) return;
+          if (granted) {
+            btnEl.innerHTML = "&#9989; " + grantedText;
+            btnEl.style.background = "#dcfce7";
+            btnEl.style.borderColor = "#15803d";
+            btnEl.style.color = "#14532d";
+          } else {
+            btnEl.innerHTML = askText;
+          }
+        }
+
+        function syncPermissionButtonsUI() {
+          const tiltOk = Boolean(Sensors.gyroLive || Sensors.gyroPermState === "granted" || !needsExplicitIOSMotionPermission());
+          const micOk = Boolean(Sensors.micActive && hasLiveHeldTrack(Sensors.micStream, "audio"));
+          const camOk = Boolean(Sensors.camActive && hasLiveHeldTrack(Sensors.camStream, "video"));
+
+          setBtnVisual(document.getElementById("prPermTiltBtn"), tiltOk, "Tilt Live (Tap to Re-Zero)", "&#128275; Allow Tilt Sensor");
+          setBtnVisual(document.getElementById("prPermMotionBtn"), tiltOk, "Motion Live", "&#128243; Allow Motion Sensor");
+          setBtnVisual(document.getElementById("prPermMicBtn"), micOk, "Mic Live (Blow to Test)", "&#127908; Allow Microphone");
+          setBtnVisual(document.getElementById("prPermCamBtn"), camOk, "Camera Live (Wave to Test)", "&#128247; Allow Camera");
+        }
+
+        // Individual Dedicated iOS/Android Permission Handlers (1 clean user gesture per sensor!)
+        function requestIndividualTiltOrMotion(isTilt) {
+          Sensors.baseBeta = null;
+          const hintId = isTilt ? "prPermTiltHint" : "prPermMotionHint";
+          const hintEl = document.getElementById(hintId);
+          if (hintEl) hintEl.textContent = "Checking permission...";
+
+          // Always invoke iOS requestPermission synchronously right inside the user's button tap!
+          if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+            Sensors.gyroPermState = "prompt";
+            DeviceMotionEvent.requestPermission().then(function (res) {
+              const ok = (res === "granted");
+              Sensors.gyroPermRequested = true;
+              Sensors.gyroPermState = ok ? "granted" : "denied";
+              if (ok) {
+                Sensors.gyroLive = true;
+                if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+                  DeviceOrientationEvent.requestPermission().catch(function () {});
+                }
+                if (hintEl) hintEl.textContent = isTilt ? "Tilt active! Tilt phone left & right to roll the ball." : "Motion active! Tap or step near phone to watch the bar.";
+                playMarimba(6, 0, 0.20);
+              } else {
+                if (hintEl) hintEl.textContent = "Blocked by Safari — tap AA in address bar -> Website Settings -> Motion: Allow, then reload.";
+              }
+              updateSensorPillUI();
+              syncPermissionButtonsUI();
+            }).catch(function () {
+              if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+                DeviceOrientationEvent.requestPermission().then(function (r2) {
+                  const ok2 = (r2 === "granted");
+                  Sensors.gyroPermState = ok2 ? "granted" : "denied";
+                  if (ok2) Sensors.gyroLive = true;
+                  if (hintEl) hintEl.textContent = ok2 ? "Tilt active!" : "Tap AA in Safari address bar -> Website Settings -> Motion: Allow.";
+                  syncPermissionButtonsUI();
+                }).catch(function () {
+                  if (hintEl) hintEl.textContent = "Tap AA in Safari address bar -> Website Settings -> Motion & Orientation: Allow.";
+                });
+              } else if (hintEl) {
+                hintEl.textContent = "Tap AA in Safari address bar -> Website Settings -> Motion & Orientation: Allow.";
+              }
+            });
+            return;
+          }
+
+          if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+            DeviceOrientationEvent.requestPermission().then(function (res) {
+              const ok = (res === "granted");
+              Sensors.gyroPermState = ok ? "granted" : "denied";
+              if (ok) Sensors.gyroLive = true;
+              if (hintEl) hintEl.textContent = ok ? "Tilt & Motion active!" : "Blocked — tap AA in Safari -> Website Settings -> Motion: Allow.";
+              updateSensorPillUI();
+              syncPermissionButtonsUI();
+            }).catch(function () {
+              if (hintEl) hintEl.textContent = "Tap AA in Safari -> Website Settings -> Motion: Allow.";
+            });
+            return;
+          }
+
+          Sensors.gyroPermState = "granted";
+          Sensors.gyroLive = true;
+          updateSensorPillUI();
+          syncPermissionButtonsUI();
+          if (hintEl) hintEl.textContent = isTilt ? "Re-zeroed flat angle! Tilt left & right to test." : "Motion active! Tap or step to test.";
+          playMarimba(5, 0, 0.18);
+        }
+
+        function requestIndividualMic() {
+          const hintEl = document.getElementById("prPermMicHint");
+          Sensors.micBlockedByPolicy = false;
+          Sensors.userMutedMic = false;
+          Sensors.calibrationTestingMic = true;
+          if (hasLiveHeldTrack(Sensors.micStream, "audio")) {
+            syncHeldSensorsForCurrentContext();
+            syncPermissionButtonsUI();
+            if (hintEl) hintEl.textContent = "Microphone live — blow gently into the bottom of your phone to watch the bar!";
+            playMarimba(6, 0, 0.18);
+            return;
+          }
+          if (hintEl) hintEl.textContent = "Requesting microphone permission...";
+          Promise.resolve(ensureMicSensor(false)).then(function (ok) {
+            syncHeldSensorsForCurrentContext();
+            syncPermissionButtonsUI();
+            if (ok && hasLiveHeldTrack(Sensors.micStream, "audio")) {
+              if (hintEl) hintEl.textContent = "Microphone allowed! Blow gently or clap to adjust the bar.";
+              playMarimba(7, 0, 0.20);
+            } else {
+              if (hintEl) hintEl.textContent = "Blocked — tap AA in Safari address bar -> Website Settings -> Microphone: Allow.";
+            }
+          });
+        }
+
+        function requestIndividualCam() {
+          const hintEl = document.getElementById("prPermCamHint");
+          Sensors.userMutedCam = false;
+          Sensors.calibrationTestingCam = true;
+          if (hasLiveHeldTrack(Sensors.camStream, "video")) {
+            syncHeldSensorsForCurrentContext();
+            syncPermissionButtonsUI();
+            if (hintEl) hintEl.textContent = "Camera live — wave your hand or bounce in view to watch the bar!";
+            playMarimba(6, 0, 0.18);
+            return;
+          }
+          if (hintEl) hintEl.textContent = "Requesting camera permission...";
+          Promise.resolve(ensureCameraSensor("user", false)).then(function (ok) {
+            syncHeldSensorsForCurrentContext();
+            syncPermissionButtonsUI();
+            if (ok && hasLiveHeldTrack(Sensors.camStream, "video")) {
+              if (hintEl) hintEl.textContent = "Camera allowed! Wave or step in view to adjust the bar.";
+              playMarimba(7, 0, 0.20);
+            } else {
+              if (hintEl) hintEl.textContent = "Blocked — tap AA in Safari address bar -> Website Settings -> Camera: Allow.";
+            }
+          });
         }
 
         function openMathGate() {
@@ -44171,6 +44316,8 @@
           if (liveMeterRaf) cancelAnimationFrame(liveMeterRaf);
           const tick = function () {
             if (overlay.style.display === "none") return;
+            syncPermissionButtonsUI();
+
             // 1. Live rolling tilt ball
             const tx = getEffTiltX();
             ballVel = ballVel * 0.84 + tx * 0.16;
@@ -44181,6 +44328,7 @@
               const px = 55 + ballPos * 49;
               ballEl.style.left = Math.round(px) + "px";
             }
+
             // 2. Live Blow / Sound bar
             const blowVal = Math.max(getEffBlow(), getEffMicVol() * 0.85);
             const blowBar = document.getElementById("prCalBlowBar");
@@ -44205,14 +44353,22 @@
         function openCalibrationSliders() {
           document.getElementById("prCalMathPane").classList.add("hidden");
           document.getElementById("prCalSlidersPane").classList.remove("hidden");
+          // If Mic or Camera were already granted earlier in the session, enable live meter feed immediately!
+          if (hasLiveHeldTrack(Sensors.micStream, "audio")) Sensors.calibrationTestingMic = true;
+          if (hasLiveHeldTrack(Sensors.camStream, "video")) Sensors.calibrationTestingCam = true;
+          syncHeldSensorsForCurrentContext();
           syncSlidersFromCal();
-          Sensors.baseBeta = null; // Re-zero vertical resting angle on calibration open!
+          syncPermissionButtonsUI();
+          Sensors.baseBeta = null;
           startLiveCalibrationMeters();
         }
 
         function closeCalModal() {
           overlay.style.display = "none";
           overlay.classList.add("hidden");
+          Sensors.calibrationTestingMic = false;
+          Sensors.calibrationTestingCam = false;
+          syncHeldSensorsForCurrentContext();
           if (liveMeterRaf) { cancelAnimationFrame(liveMeterRaf); liveMeterRaf = 0; }
         }
 
@@ -44237,12 +44393,26 @@
           holdBtn.addEventListener(evName, cancelHold);
         });
 
+        // Wire each individual sensor's own permission request button!
+        document.getElementById("prPermTiltBtn").addEventListener("click", function () {
+          requestIndividualTiltOrMotion(true);
+        });
+        document.getElementById("prPermMicBtn").addEventListener("click", function () {
+          requestIndividualMic();
+        });
+        document.getElementById("prPermMotionBtn").addEventListener("click", function () {
+          requestIndividualTiltOrMotion(false);
+        });
+        document.getElementById("prPermCamBtn").addEventListener("click", function () {
+          requestIndividualCam();
+        });
+
         [["tilt", "prCalTiltRange", "prCalTiltVal"], ["blow", "prCalBlowRange", "prCalBlowVal"], ["motion", "prCalMotionRange", "prCalMotionVal"], ["cam", "prCalCamRange", "prCalCamVal"]].forEach(function (row) {
           const k = row[0], rId = row[1], vId = row[2];
           const rEl = document.getElementById(rId);
           if (rEl) {
             rEl.addEventListener("input", function () {
-              SensorCal[k] = clamp( parseFloat(rEl.value) || 1.0, 0.40, 2.25 );
+              SensorCal[k] = clamp(parseFloat(rEl.value) || 1.0, 0.40, 2.25);
               saveSensorCal();
               const vEl = document.getElementById(vId);
               if (vEl) vEl.textContent = SensorCal[k].toFixed(2) + "x";
@@ -44250,11 +44420,6 @@
           }
         });
 
-        document.getElementById("prCalEnableAllBtn").addEventListener("click", function () {
-          requestGyroPermissionIfNeeded(true);
-          ensureMicSensor(false);
-          ensureCameraSensor("user", false);
-        });
         document.getElementById("prCalResetBtn").addEventListener("click", function () {
           SensorCal.tilt = 1.0;
           SensorCal.blow = 1.0;

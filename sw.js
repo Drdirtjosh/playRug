@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v61-still-fireflies-calibration-track";
+const CACHE_NAME = "playrug-pwa-v62-per-sensor-calibration-permissions";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
