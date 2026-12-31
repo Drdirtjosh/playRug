@@ -3862,6 +3862,10 @@
       <button id="nightModeBtn" class="brass-pill-btn" type="button" title="Cozy Fort Nightlight" aria-label="Toggle Nightlight">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
       </button>
+      <button id="activityCalHoldBtn" class="hidden" type="button" title="Hold 3 seconds to calibrate phone sensors" aria-label="Sensor Calibration (Hold 3 seconds)" style="position:fixed;right:max(14px,env(safe-area-inset-right,14px));bottom:max(14px,env(safe-area-inset-bottom,14px));z-index:84;overflow:hidden;height:36px;padding:0 14px;border-radius:999px;border:2px solid rgba(120,68,22,0.78);background:rgba(255,249,235,0.94);color:#4a2608;font-family:inherit;font-size:12.5px;font-weight:800;letter-spacing:0.01em;box-shadow:0 4px 12px rgba(24,12,3,0.26);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;">
+        <span id="activityCalHoldFill" style="position:absolute;left:0;top:0;bottom:0;width:0%;background:rgba(34,197,94,0.42);pointer-events:none;transition:none;"></span>
+        <span id="activityCalHoldLbl" style="position:relative;z-index:1;">&#9881;&#65039; Calibration</span>
+      </button>
     </div>
     <div class="corner-cluster top-right-cluster">
       <button id="soundToggleBtn" class="brass-pill-btn" type="button" title="Sound On or Off" aria-label="Toggle Sound"></button>
@@ -6844,8 +6848,13 @@
 
       function normalizeOrbiePronunciation(txt) {
         return String(txt || "")
-          .replace(/\bOr[\s\-\.]+bee's\b/gi, "Orbie's")
-          .replace(/\bOr[\s\-\.]+bee\b/gi, "Orbie");
+          .replace(/\bOr[\s\-\.]+bee's\b/gi, "Orby's")
+          .replace(/\bOr[\s\-\.]+bee\b/gi, "Orby")
+          .replace(/([A-Za-z]+)-Orbies\b/g, "$1 Orbys")
+          .replace(/([A-Za-z]+)-Orbie\b/g, "$1 Orby")
+          .replace(/\bOrbie's\b/gi, "Orby's")
+          .replace(/\bOrbies\b/gi, "Orbys")
+          .replace(/\bOrbie\b/gi, "Orby");
       }
 
       function showOrbieSubtitle(_displayTxt, _holdMs) {
@@ -7561,19 +7570,50 @@
       Sensors.camWorkCv.height = 72;
       const camWorkCtx = Sensors.camWorkCv.getContext("2d", { willReadFrequently: true });
 
+      const SENSOR_CAL_KEY = "pr_sensor_calibration_v61";
+      const SensorCal = (function () {
+        const def = { blow: 1.0, tilt: 1.0, motion: 1.0, cam: 1.0 };
+        try {
+          const raw = localStorage.getItem(SENSOR_CAL_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && typeof p === "object") {
+              ["blow", "tilt", "motion", "cam"].forEach(function (k) {
+                const v = Number(p[k]);
+                if (isFinite(v) && v >= 0.35 && v <= 2.4) def[k] = v;
+              });
+            }
+          }
+        } catch (_e) {}
+        return def;
+      })();
+      function saveSensorCal() {
+        try { localStorage.setItem(SENSOR_CAL_KEY, JSON.stringify(SensorCal)); } catch (_e) {}
+      }
+      function applyTightTiltCurve(rawVal) {
+        const mul = SensorCal.tilt || 1.0;
+        const v = rawVal * mul;
+        const dz = 0.045;
+        if (Math.abs(v) <= dz) return 0;
+        const sign = v < 0 ? -1 : 1;
+        const norm = (Math.abs(v) - dz) / (1 - dz);
+        return clamp(sign * Math.pow(clamp(norm, 0, 1.25), 0.88), -1, 1);
+      }
       function getEffTiltX() {
-        if (Sensors.draggingTiltBar || Math.abs(Sensors.simTiltX) > 0.04) return clamp(Sensors.simTiltX + (Sensors.gyroLive ? Sensors.tiltX * 0.5 : 0), -1, 1);
-        return Sensors.gyroLive ? Sensors.tiltX : Sensors.simTiltX;
+        const liveX = applyTightTiltCurve(Sensors.tiltX || 0);
+        if (Sensors.draggingTiltBar || Math.abs(Sensors.simTiltX) > 0.04) return clamp(Sensors.simTiltX + (Sensors.gyroLive ? liveX * 0.5 : 0), -1, 1);
+        return Sensors.gyroLive ? liveX : Sensors.simTiltX;
       }
       function getEffTiltY() {
-        if (Math.abs(Sensors.simTiltY) > 0.04) return clamp(Sensors.simTiltY + (Sensors.gyroLive ? Sensors.tiltY * 0.5 : 0), -1, 1);
-        return Sensors.gyroLive ? Sensors.tiltY : Sensors.simTiltY;
+        const liveY = applyTightTiltCurve(Sensors.tiltY || 0);
+        if (Math.abs(Sensors.simTiltY) > 0.04) return clamp(Sensors.simTiltY + (Sensors.gyroLive ? liveY * 0.5 : 0), -1, 1);
+        return Sensors.gyroLive ? liveY : Sensors.simTiltY;
       }
       function getEffBlow() {
-        return Math.max(Sensors.blowLevel, Sensors.simBlowLevel);
+        return Math.max(clamp((Sensors.blowLevel || 0) * (SensorCal.blow || 1.0), 0, 1.35), Sensors.simBlowLevel);
       }
       function getEffMicVol() {
-        return Math.max(Sensors.micVolume, Sensors.simBlowLevel * 0.92);
+        return Math.max(clamp((Sensors.micVolume || 0) * (SensorCal.blow || 1.0), 0, 1.35), Sensors.simBlowLevel * 0.92);
       }
 
       function triggerManualClapOrKnock() {
@@ -8126,7 +8166,7 @@
                 }
               }
             }
-            const normM = clamp(diffSum / 11500, 0, 1.5);
+            const normM = clamp((diffSum / 11500) * (SensorCal.cam || 1.0), 0, 1.5);
             Sensors.motionLevel = lerp(Sensors.motionLevel, normM, normM > Sensors.motionLevel ? 0.56 : 0.32);
             if (activePx > 6) Sensors.motionY = lerp(Sensors.motionY, weightedY / activePx, 0.40);
             Sensors.leftZoneMotion = clamp(leftM / 48, 0, 1.3);
@@ -8383,13 +8423,13 @@
         // Only reject clear narrow-band pitched speech when breath hiss & low wind turbulence are nearly absent
         const isNarrowPitchedTalk =
           (maxMidNorm > 0.56 && midVoice > (lowWind + highHiss) * 2.85 && highHiss < 0.010 && rawRms < 0.032);
-        const rmsOverBreathGate = Math.max(0, rawRms - Sensors.ambientRmsFloor - 0.0010);
-        const windOverGate = Math.max(0, windShape - Sensors.roomAirFloor - 0.0048);
-        const rmsBlow = rmsOverBreathGate > 0 ? Math.pow(clamp(rmsOverBreathGate / 0.024, 0, 1.30), 0.72) : 0;
-        const fftBlow = windOverGate > 0 ? Math.pow(clamp(windOverGate / 0.072, 0, 1.30), 0.74) : 0;
+        const rmsOverBreathGate = Math.max(0, rawRms - Sensors.ambientRmsFloor - 0.00042);
+        const windOverGate = Math.max(0, windShape - Sensors.roomAirFloor - 0.0020);
+        const rmsBlow = rmsOverBreathGate > 0 ? Math.pow(clamp(rmsOverBreathGate / 0.0145, 0, 1.35), 0.68) : 0;
+        const fftBlow = windOverGate > 0 ? Math.pow(clamp(windOverGate / 0.044, 0, 1.35), 0.70) : 0;
         const rawBlowDrive = (firedClapThisFrame || isNarrowPitchedTalk)
           ? 0
-          : Math.max(rmsBlow, (rmsOverBreathGate > 0.00035 || highHiss > 0.012 ? fftBlow : 0));
+          : Math.max(rmsBlow, (rmsOverBreathGate > 0.00018 || highHiss > 0.0075 ? fftBlow : 0));
         const targetBlow = clamp(rawBlowDrive, 0, 1.15);
         if (targetBlow > 0.05) {
           Sensors._sustainedBlowFrames = Math.min(30, (Sensors._sustainedBlowFrames || 0) + 1);
@@ -8451,8 +8491,8 @@
           if (Sensors.baseBeta === null || !isFinite(Sensors.baseBeta)) {
             Sensors.baseBeta = clamp(rawY, -35, 65);
           }
-          Sensors.tiltX = clamp(rawX / 24, -1, 1);
-          Sensors.tiltY = clamp((rawY - Sensors.baseBeta) / 24, -1, 1);
+          Sensors.tiltX = lerp(Sensors.tiltX || 0, clamp(rawX / 17.0, -1, 1), 0.64);
+          Sensors.tiltY = lerp(Sensors.tiltY || 0, clamp((rawY - Sensors.baseBeta) / 17.0, -1, 1), 0.64);
           if (!wasGyroLive) updateSensorPillUI();
         }
         if (typeof e.webkitCompassHeading === "number") {
@@ -8482,8 +8522,8 @@
             if (Sensors.baseBeta === null || !isFinite(Sensors.baseBeta)) {
               Sensors.baseBeta = clamp(gy, -7, 7);
             }
-            Sensors.tiltX = lerp(Sensors.tiltX, clamp(gx / 4.6, -1, 1), 0.45);
-            Sensors.tiltY = lerp(Sensors.tiltY, clamp((gy - Sensors.baseBeta) / 4.6, -1, 1), 0.45);
+            Sensors.tiltX = lerp(Sensors.tiltX, clamp(gx / 3.4, -1, 1), 0.60);
+            Sensors.tiltY = lerp(Sensors.tiltY, clamp((gy - Sensors.baseBeta) / 3.4, -1, 1), 0.60);
             if (!wasLive) updateSensorPillUI();
           }
         }
@@ -8503,7 +8543,9 @@
           if (jerk < Sensors._stompNoiseFloor + 0.35) {
             Sensors._stompNoiseFloor = Math.min(0.55, lerp(Sensors._stompNoiseFloor, jerk, 0.08));
           }
-          const jerkAbove = Math.max(0, jerk - Sensors._stompNoiseFloor);
+          const motGain = SensorCal.motion || 1.0;
+          const jerkAbove = Math.max(0, jerk - Sensors._stompNoiseFloor) * motGain;
+          Sensors._liveCalMotionPeak = Math.max(Sensors._liveCalMotionPeak || 0, clamp(jerkAbove / 1.15, 0, 1.4));
 
           const selfSpeakingMotion = puppet.speaking || Boolean(puppet.speakingUntil && nowM < puppet.speakingUntil);
           const recentTouchMotion = Boolean(Sensors.lastScreenTouchAt && (nowM - Sensors.lastScreenTouchAt < 300));
@@ -8793,7 +8835,7 @@
           games: [
             { id: "shape_holes",     icon: "\uD83D\uDD3A", title: "Orbie Shape-Sorter Holes",    sensor: "none", prompt: "Match each Shape Orbie to its carved wooden hole!" },
             { id: "laundry_chutes",  icon: "⭕",             title: "Big & Little Orbie Holes",    sensor: "none", prompt: "Drag Big Orbie into the wide hole and Little Orbie into the small hole and watch them fall right down inside!" },
-            { id: "popcorn_skillet", icon: "\uD83C\uDF7F", title: "Letter-Sound Popcorn Skillet", sensor: "none", prompt: "Tap the sizzling kernels to pop each letter sound into the bowl!" }
+            { id: "popcorn_skillet", icon: "\uD83C\uDF7F", title: "Age-Count Popcorn Skillet", sensor: "none", prompt: "Pop every sizzling piece of popcorn right into the bowl!" }
           ]
         },
         {
@@ -9159,11 +9201,71 @@
         if (state.mode !== "game") return false;
         if (typeof rugDrag !== "undefined" && (rugDrag.gameDown || rugDrag.pieceGrabbed)) return false;
         if (typeof DragEngine !== "undefined" && DragEngine.activeId) return false;
-        if (now < (state.guideNudgeUntil || 0)) return true;
-        if ((state.walkthroughMoves || 0) < 3) return true;
-        if (now - (state.lastGameInputAt || 0) > 2900) return true;
-        return false;
+        return HintCoach.shouldShow(now);
       }
+
+      const HintCoach = {
+        quickCount: 0,
+        totalCount: 0,
+        consecWrong: 0,
+        rescueLeft: 0,
+        initialDone: false,
+        lastStepAt: 0,
+        idleClockAt: 0,
+        resetForGame: function (now) {
+          this.quickCount = 0;
+          this.totalCount = 0;
+          this.consecWrong = 0;
+          this.rescueLeft = 0;
+          this.initialDone = false;
+          this.lastStepAt = now;
+          this.idleClockAt = now;
+        },
+        recordProgress: function () {
+          const now = performance.now();
+          const elapsed = now - (this.lastStepAt || now);
+          this.lastStepAt = now;
+          this.idleClockAt = now;
+          this.consecWrong = 0;
+          this.totalCount++;
+          if (elapsed < 3600) this.quickCount++;
+          if (!this.initialDone) {
+            if (this.quickCount >= 2 || this.totalCount >= 3) {
+              this.initialDone = true;
+              state.guideNudgeUntil = 0;
+            }
+          } else if (this.rescueLeft > 0) {
+            this.rescueLeft--;
+            if (this.rescueLeft <= 0) state.guideNudgeUntil = 0;
+          }
+        },
+        recordWrong: function () {
+          const now = performance.now();
+          this.idleClockAt = now;
+          this.consecWrong++;
+          if (this.consecWrong >= 2) {
+            this.rescueLeft = 2;
+          }
+        },
+        touchHeartbeat: function () {
+          this.idleClockAt = performance.now();
+        },
+        shouldShow: function (now) {
+          if (puppet.speaking || (puppet.celebrateUntil && now < puppet.celebrateUntil)) {
+            this.idleClockAt = Math.max(this.idleClockAt || 0, now - 2500);
+            if (this.initialDone && this.rescueLeft <= 0) return false;
+          }
+          if (!this.initialDone) return true;
+          if (this.rescueLeft > 0) return true;
+          if (now < (state.guideNudgeUntil || 0)) return true;
+          if (now - (this.idleClockAt || now) > 8200) {
+            this.rescueLeft = 2;
+            this.idleClockAt = now;
+            return true;
+          }
+          return false;
+        }
+      };
 
       // Friendly Cream-Gloved Cartoon Pointer Hand (Zero Text — Pure Visual Motion!)
       function drawCartoonHand(ctx, x, y, scale, pressed, rot) {
@@ -9564,6 +9666,10 @@
           tBtn.innerHTML = state.rugWorld === "tumbling"
             ? "&#129526; Back to Main Play Rug"
             : "&#129336; Tumbling Room (Move &amp; Sensors)";
+        }
+        const calBtn = document.getElementById("activityCalHoldBtn");
+        if (calBtn) {
+          calBtn.classList.toggle("hidden", state.rugWorld !== "tumbling");
         }
       }
 
@@ -13395,30 +13501,37 @@
         if (wasRealDrag && matched && typeof matched.onDrop === "function") {
           DragEngine.selectedTapId = null;
           DragEngine.missCount = 0;
+          HintCoach.recordProgress();
           playBoing(true);
           matched.onDrop(droppedPayload, matched, droppedId);
         } else if (wasRealDrag && typeof onReleaseOutside === "function" && dist(fx, fy, hx, hy) >= 32) {
           DragEngine.selectedTapId = null;
           DragEngine.missCount = 0;
+          HintCoach.recordProgress();
           onReleaseOutside(droppedPayload, droppedId);
         } else if (!wasRealDrag) {
           DragEngine.selectedTapId = null;
           if (!isDragMode()) {
             // TOUCH MODE: Short tap fires the game's instant One-Tap handler!
+            const wrongBefore = HintCoach.consecWrong;
             const h = GAME_HANDLERS[state.activeGameId];
             const b = getBoardRect(stageW, stageH);
             if (h) {
               if (typeof h.tap === "function") h.tap(sx, sy, b);
               else if (typeof h.down === "function") { h.down(sx, sy, b); if (typeof h.up === "function") h.up(sx, sy, b); }
             }
+            if (HintCoach.consecWrong === wrongBefore) {
+              HintCoach.recordProgress();
+            }
           } else {
             // DRAG-ONLY MODE: Touch auto-place is turned OFF so the child must physically drag!
-            nudgeDragHint();
+            HintCoach.recordWrong();
             playWoodClack(0.75);
           }
         } else {
           DragEngine.selectedTapId = null;
           DragEngine.missCount = (DragEngine.missCount || 0) + 1;
+          HintCoach.recordWrong();
           playWoodClack(0.82);
           DragEngine.returnAnim = { id: droppedId, x: fx, y: fy, hx: hx, hy: hy, u: 0, drawFn: drawFn };
         }
@@ -13428,9 +13541,9 @@
       function renderDragEngineOverlay(ctx, dt, now) {
         if (state.mode !== "game") return;
         if (isDragMode()) {
-          // Soft Warm Radial Glow Behind Draggable Pieces (Zero Dashed Empty Circles!)
+          // Soft Warm Radial Glow Behind Draggable Pieces (Skipped on noGlow pieces like forest bugs under log!)
           DragEngine.pieces.forEach(function (p) {
-            if (DragEngine.activeId === p.id) return;
+            if (DragEngine.activeId === p.id || p.noGlow) return;
             if (DragEngine.selectedTapId === p.id) {
               ctx.save();
               ctx.strokeStyle = "#fde047";
@@ -13449,8 +13562,9 @@
             ctx.restore();
           });
 
-          // Welcoming Spotlight Aura on Real Physical Target Objects (Zero Empty Circles & Zero Text Labels!)
+          // Welcoming Spotlight Aura on Real Physical Target Objects (Skipped when z.noGlow is set!)
           DragEngine.zones.forEach(function (z) {
+            if (z.noGlow) return;
             const scaffoldGlow = DragEngine.missCount >= 2 || Boolean(DragEngine.selectedTapId);
             const hovering = (DragEngine.activeId && dist(DragEngine.x, DragEngine.y, z.x, z.y) <= Math.max(52, (z.r || 48) * 1.18)) || scaffoldGlow;
             if (!DragEngine.activeId && !scaffoldGlow && z.hideIdleAura) return;
@@ -13469,13 +13583,15 @@
             ctx.restore();
           });
 
-          // Automatic Visual Guiding Hand Demonstrating Grab -> Glide -> Drop (Hidden Once Solved or Celebrating!)
+          // Automatic Visual Guiding Hand Demonstrating Grab -> Glide -> Drop (Checks demoPreferred FIRST!)
           const suppressDragHand = (now < puppet.celebrateUntil) || (state.activeGameId === "gear_pegs" && G.driverTeeth > 0);
           if (!suppressDragHand && !DragEngine.activeId && !ActionCue.drawnThisFrame && DragEngine.pieces.length > 0 && DragEngine.zones.length > 0) {
-            let demoPiece = DragEngine.pieces.find(function (p) { return p.demoPreferred; }) || DragEngine.pieces[0];
-            let demoZone = DragEngine.zones.find(function (z) {
-              return z.demoPreferred || (!z.accept || z.accept === "any" || z.accept === (demoPiece.tag || "any"));
-            }) || DragEngine.zones[0];
+            let demoPiece = DragEngine.pieces.find(function (p) { return p.demoPreferred === true; }) || DragEngine.pieces[0];
+            let demoZone = DragEngine.zones.find(function (z) { return z.demoPreferred === true; })
+              || DragEngine.zones.find(function (z) {
+                return z.demoPreferred !== false && (!z.accept || z.accept === "any" || z.accept === (demoPiece.tag || "any"));
+              })
+              || DragEngine.zones[0];
             if (demoPiece && demoZone) {
               drawDragCue(ctx, demoPiece.x, demoPiece.y, demoZone.x, demoZone.y, now);
             }
@@ -14210,41 +14326,52 @@
         }
       };
 
-      // --- GAME 3: HEAVY ELEPHANT STOMP vs. TINY MOUSE TIPTOE BRIDGE (100% Physical Motion Sensor Activity!) ---
+      // --- GAME 3: HEAVY ELEPHANT STOMP vs. TINY MOUSE TIPTOE BRIDGE (10 to 2 Steps Physical Motion Activity!) ---
+      const BRIDGE_STEP_CYCLE = [10, 4, 8, 2, 7, 5, 9, 3, 6];
       GAME_HANDLERS.elephant_mouse = {
-        init: function () {
+        init: function (announceRound) {
           G.isBig = G.isBig === undefined ? true : !G.isBig;
-          G.steps = 0; G.goalSteps = 3;
+          G.roundIdx = (G.roundIdx === undefined) ? 0 : ((G.roundIdx + 1) % BRIDGE_STEP_CYCLE.length);
+          G.steps = 0;
+          G.goalSteps = BRIDGE_STEP_CYCLE[G.roundIdx]; // Varies from 10 down to 2 steps!
           G.hopU = 1; G.prevU = 0.08; G.curU = 0.08;
           G.bridgeShake = 0; G.munchUntil = 0; G.stepCooldownUntil = 0;
+          if (announceRound) {
+            speakOrbie(
+              G.isBig
+                ? ("Put your phone flat on the floor! Take " + G.goalSteps + " big heavy stomps for Elephant!")
+                : ("Hold your phone steady and walk " + G.goalSteps + " soft tiptoe steps for Little Mouse!")
+            );
+          }
         },
         advanceBridgeStep: function (now, b) {
           if (HopFX.isBusy("bridge_orb") || now < G.munchUntil || now < (G.stepCooldownUntil || 0)) return;
-          G.stepCooldownUntil = now + 620;
+          G.stepCooldownUntil = now + 560;
           G.steps++;
           G.prevU = G.curU;
-          G.curU = lerp(0.08, 0.88, G.steps / G.goalSteps);
+          G.curU = lerp(0.08, 0.88, G.steps / Math.max(2, G.goalSteps));
           G.hopU = 0;
           G.bridgeShake = G.isBig ? 1.0 : 0.24;
           if (G.isBig) { TactileEngine.tapThud("rock"); playMarimba(0, 0, 0.36); }
           else { playMarimba(7, 0, 0.18); }
           if (G.steps >= G.goalSteps) {
-            G.munchUntil = now + 1350;
+            G.munchUntil = now + 1650;
             HopFX.spawnSplash(b.x + b.w - 42, b.y + b.h * 0.48 - 24, "#fde047", 12);
-            celebrateWin(G.isBig ? "Stomp-stomp-stomp! Elephant reached the sweet bananas!" : "Tiptoe-tiptoe! Mouse reached the golden cheese!");
-            setTimeout(function () { if (state.activeGameId === "elephant_mouse") GAME_HANDLERS.elephant_mouse.init(); }, 1350);
+            celebrateWin(G.isBig ? (G.goalSteps + " big stomps! Elephant reached the sweet bananas!") : (G.goalSteps + " quiet tiptoes! Mouse reached the golden cheese!"));
+            setTimeout(function () { if (state.activeGameId === "elephant_mouse") GAME_HANDLERS.elephant_mouse.init(true); }, 1850);
           } else {
             speakOrbie(String(G.steps) + "!");
           }
         },
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, false);
+          if (!G.goalSteps) this.init(false);
           G.hopU = Math.min(1, (G.hopU === undefined ? 1 : G.hopU) + dt * 3.4);
           drawTumblingSensorBanner(
             ctx, b, "gyro",
             G.isBig
-              ? ("🐘 STOMP the Floor Hard for Elephant (" + G.steps + "/3)!")
-              : ("🐁 Hold Screen & Walk Soft TIPTOE Steps for Mouse (" + G.steps + "/3)!"),
+              ? ("🐘 Floor Flat · STOMP " + G.goalSteps + " Steps for Elephant (" + G.steps + "/" + G.goalSteps + ")!")
+              : ("🐁 Hold Steady · Walk " + G.goalSteps + " TIPTOE Steps for Mouse (" + G.steps + "/" + G.goalSteps + ")!"),
             "📳 Tap Here to Enable Motion Sensor for Stomp & Tiptoe!"
           );
 
@@ -14289,11 +14416,14 @@
           ctx.beginPath(); ctx.moveTo(b.x + 54, brY - 22); ctx.quadraticCurveTo(b.cx, brY - 22 + sag, b.x + b.w - 54, brY - 22); ctx.stroke();
           ctx.strokeStyle = "#5c3311"; ctx.lineWidth = G.isBig ? 8 : 5;
           ctx.beginPath(); ctx.moveTo(b.x + 54, brY); ctx.quadraticCurveTo(b.cx, brY + sag, b.x + b.w - 54, brY); ctx.stroke();
-          for (let p = 1; p <= 8; p++) {
-            const u = p / 9;
+          const plankCnt = Math.max(2, G.goalSteps || 6);
+          const plankW = clamp(Math.floor((b.w - 130) / (plankCnt + 1)) - 4, 14, 28);
+          for (let p = 1; p <= plankCnt; p++) {
+            const u = p / (plankCnt + 1);
             const px = lerp(b.x + 58, b.x + b.w - 58, u), py = brY + Math.sin(u * Math.PI) * sag;
-            ctx.fillStyle = "#d97706"; ctx.strokeStyle = "#451a03"; ctx.lineWidth = 1.8;
-            roundRect(ctx, px - 12, py - 5, 24, 10, 3); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = p <= G.steps ? "#fbbf24" : "#d97706";
+            ctx.strokeStyle = "#451a03"; ctx.lineWidth = 1.8;
+            roundRect(ctx, px - plankW * 0.5, py - 5, plankW, 10, 3); ctx.fill(); ctx.stroke();
           }
 
           const treatX = b.x + b.w - 36, treatY = brY - 24;
@@ -14307,12 +14437,14 @@
           const bridgeY = brY + Math.sin(clamp((liveU - 0.08) / 0.84, 0, 1) * Math.PI) * sag;
           drawSprite(ctx, G.isBig ? "critter_elephant" : "critter_mouse", charX, bridgeY - (G.isBig ? 42 : 24) - charHop, G.isBig ? 104 : 70, { flipX: !G.isBig });
 
-          // 3 Physical Step Pips at Bottom (Zero touch buttons or drag pads!)
+          // Dynamic 2..10 Physical Step Pips at Bottom!
+          const pipGap = Math.min(44, (b.w - 64) / Math.max(2, G.goalSteps));
+          const pipR = clamp(pipGap * 0.33, 8, 15);
           for (let s = 0; s < G.goalSteps; s++) {
-            const sx = b.cx + (s - 1) * 52, sy = b.y + b.h - 42;
+            const sx = b.cx + (s - (G.goalSteps - 1) * 0.5) * pipGap, sy = b.y + b.h - 42;
             ctx.fillStyle = s < G.steps ? "#4ade80" : "rgba(120, 53, 15, 0.18)";
-            ctx.strokeStyle = "#78350f"; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = "#78350f"; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.arc(sx, sy, pipR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           }
         }
       };
@@ -14337,27 +14469,51 @@
         drawCastOrbie(ctx, { x: 0, y: 2, r: r * 0.56, theme: "yellow", badge: letter || "", now: now, shadow: false, auraAlpha: 0, face: { happyArcs: true, mouth: "big_smile" } });
         ctx.restore();
       }
+            const POP_AGE_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
       GAME_HANDLERS.popcorn_skillet = {
         init: function () {
-          G.kernels = [0, 1, 2, 3].map(function (i) {
-            const pl = POP_LETTERS[i % POP_LETTERS.length];
-            return { popped: false, inBowl: false, ox: (i - 1.5) * 32, l: pl.l, snd: pl.snd };
-          });
+          const kidAge = clamp(Math.round(Number(state.childAge) || 4), 1, 12);
+          G.ageCount = kidAge;
+          const cols = kidAge <= 4 ? kidAge : Math.ceil(kidAge / 2);
+          const spacing = cols <= 3 ? 34 : (cols === 4 ? 28 : 22);
+          G.kernels = [];
+          for (let i = 0; i < kidAge; i++) {
+            const row = kidAge <= 4 ? 0 : Math.floor(i / cols);
+            const col = kidAge <= 4 ? i : (i % cols);
+            const rowCols = (row === 1 && (kidAge - cols) > 0) ? (kidAge - cols) : cols;
+            G.kernels.push({
+              popped: false,
+              inBowl: false,
+              ox: (col - (rowCols - 1) * 0.5) * spacing,
+              oy: kidAge <= 4 ? 0 : (row === 0 ? -13 : 11),
+              num: i + 1
+            });
+          }
         },
         popKernel: function (k, sx, sy, bx, by) {
           if (!k || k.popped) return;
           k.popped = true;
           TactileEngine.tapThud("sand");
-          speakOrbie(k.snd);
+          const poppedNow = G.kernels.filter(function (x) { return x.popped; }).length;
+          if (poppedNow < G.kernels.length) {
+            speakOrbie(String(poppedNow) + "!");
+          }
           HopFX.launch({
-            tag: "pop_fly", fromX: sx, fromY: sy, toX: bx, toY: by - 26, arcH: 130, dur: 0.48, spin: 3.1,
-            drawFn: function (c, ox, oy) { drawFluffyPopcornKernel(c, ox, oy, 30, k.l, performance.now()); },
+            tag: "pop_fly_" + k.num, fromX: sx, fromY: sy, toX: bx, toY: by - 26, arcH: 130, dur: 0.48, spin: 3.1,
+            drawFn: function (c, ox, oy) { drawFluffyPopcornKernel(c, ox, oy, 28, "", performance.now()); },
             onArrive: function () {
               k.inBowl = true;
-              playMarimba(G.kernels.filter(function (x) { return x.inBowl; }).length * 2, 0, 0.28);
+              const inB = G.kernels.filter(function (x) { return x.inBowl; }).length;
+              playMarimba((inB * 2) % 8, 0, 0.28);
               if (G.kernels.every(function (x) { return x.inBowl; })) {
-                celebrateWin("Pop-pop-pop! Full bowl of hot buttered popcorn!");
-                scheduleGameTimeout(function () { GAME_HANDLERS.popcorn_skillet.init(); }, 1050);
+                const n = G.ageCount || G.kernels.length;
+                const w = POP_AGE_WORDS[n] || String(n);
+                const capW = w.charAt(0).toUpperCase() + w.slice(1);
+                const line = n === 1
+                  ? "One piece... do you know anyone who's one?"
+                  : (capW + " pieces... do you know anyone who's " + w + "?");
+                celebrateWin(line);
+                scheduleGameTimeout(function () { GAME_HANDLERS.popcorn_skillet.init(); }, 2850);
               }
             }
           });
@@ -14366,16 +14522,18 @@
           if (isDragMode()) { nudgeDragHint(); return; }
           const panX = b.cx - Math.min(72, b.w * 0.20), panY = b.cy + 34;
           const bowlX = b.cx + Math.min(92, b.w * 0.25), bowlY = b.cy + 38;
-          let picked = G.kernels.find(function (k) { return !k.popped && dist(x, y, panX + k.ox, panY - 8) < 46; })
+          let picked = G.kernels.find(function (k) { return !k.popped && dist(x, y, panX + k.ox, panY - 8 + (k.oy || 0)) < 42; })
             || G.kernels.find(function (k) { return !k.popped; });
-          if (picked) this.popKernel(picked, panX + picked.ox, panY - 8, bowlX, bowlY);
+          if (picked) this.popKernel(picked, panX + picked.ox, panY - 8 + (picked.oy || 0), bowlX, bowlY);
         },
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, false);
+          if (!G.kernels || G.ageCount !== clamp(Math.round(Number(state.childAge) || 4), 1, 12)) {
+            if (!G.kernels || G.kernels.every(function (k) { return !k.popped; })) this.init();
+          }
           const panX = b.cx - Math.min(72, b.w * 0.20), panY = b.cy + 34;
           const bowlX = b.cx + Math.min(92, b.w * 0.25), bowlY = b.cy + 42;
 
-          // Glowing Red Burner Stove Under the Cast-Iron Skillet!
           const bg = ctx.createRadialGradient(panX - 10, panY + 26, 8, panX - 10, panY + 26, 88);
           bg.addColorStop(0, "rgba(239, 68, 68, 0.85)"); bg.addColorStop(1, "rgba(239, 68, 68, 0)");
           ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(panX - 10, panY + 26, 88, 0, Math.PI * 2); ctx.fill();
@@ -14383,16 +14541,17 @@
           const sizzleX = Math.sin(now * 0.055) * 3;
           drawSprite(ctx, "prop_skillet", panX + sizzleX, panY, Math.min(188, b.w * 0.48));
 
-          // Real Gouache Striped Carnival Popcorn Bowl With Fluffy Popped Kernels Seated Inside!
           const bowlSz = Math.min(148, b.w * 0.36);
+          const bowlCols = G.kernels.length > 6 ? 3 : 2;
           if (IMAGES.spr_popcorn_bowl && IMAGES.spr_popcorn_bowl.complete && IMAGES.spr_popcorn_bowl.naturalWidth > 0) {
             drawSprite(ctx, "spr_popcorn_bowl", bowlX, bowlY + 8, bowlSz);
             G.kernels.forEach(function (k, idx) {
               if (k.inBowl) {
-                drawFluffyPopcornKernel(ctx, bowlX + ((idx % 2) - 0.5) * 36, bowlY - 16 - Math.floor(idx / 2) * 22, 25, "", now);
+                const bxOff = ((idx % bowlCols) - (bowlCols - 1) * 0.5) * (bowlCols === 3 ? 25 : 34);
+                const byOff = bowlY - 16 - Math.floor(idx / bowlCols) * 19;
+                drawFluffyPopcornKernel(ctx, bowlX + bxOff, byOff, 23, "", now);
               }
             });
-            // Re-draw front striped lip of gouache bowl so lower popcorn tucks naturally inside!
             const imgB = IMAGES.spr_popcorn_bowl;
             const dwB = bowlSz, dhB = bowlSz * (imgB.naturalHeight / imgB.naturalWidth);
             ctx.save();
@@ -14403,35 +14562,32 @@
             ctx.restore();
           } else {
             G.kernels.forEach(function (k, idx) {
-              if (k.inBowl) drawFluffyPopcornKernel(ctx, bowlX + ((idx % 2) - 0.5) * 38, bowlY - 26 - Math.floor(idx / 2) * 24, 26, "", now);
+              if (k.inBowl) drawFluffyPopcornKernel(ctx, bowlX + ((idx % bowlCols) - (bowlCols - 1) * 0.5) * 30, bowlY - 24 - Math.floor(idx / bowlCols) * 20, 24, "", now);
             });
           }
 
-          // Shivering Unpopped Golden Kernel-Orbies Sizzling in the Pan!
-          let firstHot = null;
+          const kR = G.kernels.length >= 9 ? 16 : (G.kernels.length >= 6 ? 18 : 21);
+          let firstUnpopped = null;
           G.kernels.forEach(function (k, idx) {
             if (k.popped) return;
-            const kx = panX - 10 + k.ox + Math.sin(now * 0.08 + idx * 2) * 3;
-            const ky = panY - 10 - Math.abs(Math.sin(now * 0.02 + idx)) * 6;
-            if (!firstHot) firstHot = { x: kx, y: ky, k: k };
-            const pid = "kern_" + idx;
-            if (!isPieceDragged(pid)) {
-              drawCastOrbie(ctx, { x: kx, y: ky, r: 20, theme: "yellow", badge: k.l, now: now, shadow: false, face: { squintTight: true, mouth: "strain" } });
-            }
+            const pid = "pop_k_" + idx;
+            const kx = panX + k.ox + sizzleX * 0.6;
+            const ky = panY - 8 + (k.oy || 0) + Math.sin(now * 0.024 + idx * 1.7) * 2.5;
+            if (!firstUnpopped) firstUnpopped = { x: kx, y: ky };
+            const drawK = function (c, ox, oy) {
+              drawCastOrbie(c, { x: ox, y: oy, r: kR, theme: "yellow", badge: "", now: now, shadow: false, auraAlpha: 0, face: { mouth: "strain", brows: true } });
+            };
+            if (!isPieceDragged(pid)) drawK(ctx, kx, ky);
             if (canDragPieces()) {
-              addDragPiece({
-                id: pid, x: kx, y: ky, r: 28, payload: k,
-                drawFn: function (c, ox, oy) { drawFluffyPopcornKernel(c, ox, oy, 28, k.l, now); }
-              });
+              addDragPiece({ id: pid, x: kx, y: ky, r: kR + 10, payload: k, drawFn: function (c, ox, oy) { drawFluffyPopcornKernel(c, ox, oy, 26, "", now); } });
             }
           });
-          if (canDragPieces() && firstHot) {
-            addDropZone({
-              id: "popcorn_bowl", x: bowlX, y: bowlY, r: 68,
-              onDrop: function (k) { k.popped = true; k.inBowl = true; playBoing(true); if (G.kernels.every(function (x) { return x.inBowl; })) { celebrateWin("Full bowl of buttered popcorn!"); setTimeout(function () { if (state.activeGameId === "popcorn_skillet") GAME_HANDLERS.popcorn_skillet.init(); }, 950); } }
-            });
-          } else if (firstHot && !HopFX.isBusy("pop_fly")) {
-            drawGuideHalo(ctx, firstHot.x, firstHot.y, 34, now);
+          if (firstUnpopped) {
+            if (canDragPieces()) {
+              addDropZone({ id: "pop_bowl_dz", x: bowlX, y: bowlY - 8, r: 74, onDrop: function (k) { k.popped = true; k.inBowl = true; playMarimba(5, 0, 0.25); if (G.kernels.every(function (x) { return x.inBowl; })) { const n = G.ageCount || G.kernels.length; const w = POP_AGE_WORDS[n] || String(n); const capW = w.charAt(0).toUpperCase() + w.slice(1); celebrateWin(n === 1 ? "One piece... do you know anyone who's one?" : (capW + " pieces... do you know anyone who's " + w + "?")); scheduleGameTimeout(function () { GAME_HANDLERS.popcorn_skillet.init(); }, 2850); } } });
+            } else {
+              drawTapCue(ctx, firstUnpopped.x, firstUnpopped.y, now);
+            }
           }
         }
       };
@@ -15283,25 +15439,48 @@
           }
           return ch.emoIdx === G.idx;
         },
-        completeMatch: function (pickedEmo, mirX, mirY) {
-          G.idx = EMOTIONS.indexOf(pickedEmo);
-          if (G.idx < 0) G.idx = 0;
+        completeMatch: function (pickedEmo, mirX, mirY, pickedChoice) {
+          const pickedIdx = EMOTIONS.indexOf(pickedEmo);
+          G.idx = pickedIdx >= 0 ? pickedIdx : 0;
+          const chosenTheme = (pickedChoice && pickedChoice.theme) || G.wantTheme || "hero";
+          G.wantTheme = chosenTheme;
+          G.mirrorPicked = {
+            emoIdx: G.idx,
+            emo: pickedEmo,
+            face: pickedEmo.face,
+            theme: chosenTheme
+          };
           const isHard = Boolean(pickedEmo.hard);
-          G.reflUntil = performance.now() + (isHard ? 1850 : 1200);
+          const minHoldMs = isHard ? 3700 : 2650;
+          const startedAt = performance.now();
+          G.reflUntil = startedAt + Math.max(minHoldMs, 6500);
+          const roundTok = (G._emoRoundTok = (G._emoRoundTok || 0) + 1);
+          let advanced = false;
+          const advanceWhenSpeechAndHoldDone = function () {
+            if (advanced || G._emoRoundTok !== roundTok) return;
+            const elapsed = performance.now() - startedAt;
+            const extraWait = Math.max(isHard ? 1150 : 750, minHoldMs - elapsed);
+            G.reflUntil = performance.now() + extraWait;
+            advanced = true;
+            scheduleGameTimeout(function () {
+              if (G._emoRoundTok !== roundTok) return;
+              G.mirrorPicked = null;
+              G.roundNum = (G.roundNum || 0) + 1;
+              G.idx = (G.idx + 1) % EMOTIONS.length;
+              GAME_HANDLERS.emotion_mirror.buildChoices(true);
+            }, extraWait);
+          };
+
           if (isHard) {
-            // Mr. Rogers Gentle Co-Regulation (No loud confetti horns on sad/scared/mad/grumpy!)
             G.breathGlow = 1.0;
             StudioMemory.hardFeelingCount = (StudioMemory.hardFeelingCount || 0) + 1;
             playMarimba(2, 0, 0.18);
             playMarimba(4, 0.18, 0.16);
-            // Occasional—not every single time!—Mr. Rogers reassurance
-            let line = pickedEmo.label;
-            if (StudioMemory.hardFeelingCount % 3 === 1) {
-              line = pickedEmo.word.charAt(0).toUpperCase() + pickedEmo.word.slice(1) + ". It's okay to feel that way.";
-            } else if (StudioMemory.hardFeelingCount % 3 === 0) {
-              line = pickedEmo.word.charAt(0).toUpperCase() + pickedEmo.word.slice(1) + ". We all feel that way sometimes.";
+            let line = pickedEmo.word.charAt(0).toUpperCase() + pickedEmo.word.slice(1) + ". It's okay to feel that way.";
+            if (StudioMemory.hardFeelingCount % 2 === 0) {
+              line = pickedEmo.word.charAt(0).toUpperCase() + pickedEmo.word.slice(1) + ". It's okay — we all feel that way sometimes.";
             }
-            speakOrbie(line);
+            speakOrbie(line, advanceWhenSpeechAndHoldDone);
             StudioMemory.recordMoment({
               kind: "feelings",
               title: "Talked About Feeling " + pickedEmo.word.charAt(0).toUpperCase() + pickedEmo.word.slice(1),
@@ -15311,12 +15490,11 @@
               q2: "Remind them gently: 'It's always okay to tell me when you feel that way.'"
             });
           } else if (G.storyMode && G.story && G.story.accept.indexOf(pickedEmo.id) === -1) {
-            // Child picked a unique personal feeling on a story prompt -> validate warmly without judgment!
             playMarimba(4, 0, 0.22);
             playMarimba(6, 0.14, 0.22);
             HopFX.spawnSplash(mirX, mirY, "#bae6fd", 8);
             const personalLine = "You feel " + pickedEmo.word + "! Everybody can feel their own way when that happens.";
-            speakOrbie(personalLine);
+            speakOrbie(personalLine, advanceWhenSpeechAndHoldDone);
             StudioMemory.recordMoment({
               kind: "feelings",
               title: "Shared Feeling " + pickedEmo.word.charAt(0).toUpperCase() + pickedEmo.word.slice(1),
@@ -15328,14 +15506,11 @@
           } else {
             playBrassBell(0);
             HopFX.spawnSplash(mirX, mirY, "#fde047", 10);
-            celebrateWin(pickedEmo.label);
+            celebrateWin("", { skipSpeech: true });
+            speakOrbie(pickedEmo.label, advanceWhenSpeechAndHoldDone);
           }
-          const waitMs = isHard ? 1850 : 1350;
-          scheduleGameTimeout(function () {
-            G.roundNum = (G.roundNum || 0) + 1;
-            G.idx = (G.idx + 1) % EMOTIONS.length;
-            GAME_HANDLERS.emotion_mirror.buildChoices(true);
-          }, waitMs);
+          // Safety fallback in case browser speech callback ever stalls
+          scheduleGameTimeout(advanceWhenSpeechAndHoldDone, isHard ? 6200 : 4800);
         },
         getSlotPos: function (ch, b) {
           const slot = G.choices ? G.choices.indexOf(ch) : 0;
@@ -15373,9 +15548,10 @@
             },
             onArrive: function () {
               if (ok) {
-                GAME_HANDLERS.emotion_mirror.completeMatch(emo, mirX, mirY);
+                GAME_HANDLERS.emotion_mirror.completeMatch(emo, mirX, mirY, ch);
               } else {
                 G.misses = (G.misses || 0) + 1;
+                HintCoach.recordWrong();
                 playWoodClack(0.78);
                 speakOrbie(G.storyMode && G.story ? G.story.q : ("Can you find the " + EMOTIONS[G.idx].word + " face?"));
               }
@@ -15431,17 +15607,24 @@
 
           const mr = Math.min(68, b.w * 0.185, b.h * 0.185);
           ctx.fillStyle = "#78350f"; roundRect(ctx, mirX - mr * 0.72, topY + mr - 2, mr * 1.44, 15, 7); ctx.fill();
-          if (!drawLiveCameraBox(ctx, mirX - mr, topY - mr, mr * 2, mr * 2, { radius: mr })) {
+          const showingPickedInMirror = Boolean(now < G.reflUntil && G.mirrorPicked);
+          if (showingPickedInMirror || !drawLiveCameraBox(ctx, mirX - mr, topY - mr, mr * 2, mr * 2, { radius: mr })) {
             ctx.save();
             ctx.beginPath(); ctx.arc(mirX, topY, mr, 0, Math.PI * 2); ctx.clip();
             const mg = ctx.createLinearGradient(mirX - mr, topY - mr, mirX + mr, topY + mr);
             mg.addColorStop(0, "#e0f2fe"); mg.addColorStop(0.5, "#f8fafc"); mg.addColorStop(1, "#bae6fd");
             ctx.fillStyle = mg; ctx.fillRect(mirX - mr, topY - mr, mr * 2, mr * 2);
             if (now < G.reflUntil) {
+              const mpFace = (G.mirrorPicked && G.mirrorPicked.face) || cur.face;
+              const mpTheme = (G.mirrorPicked && G.mirrorPicked.theme) || G.wantTheme || "hero";
               drawCastOrbie(ctx, {
-                x: mirX, y: topY + 2, r: orbR * 0.88,
-                theme: G.wantTheme || "hero", useHeroFace: false, ignoreCelebration: true, now: now, shadow: false, auraAlpha: 0, face: cur.face
+                x: mirX, y: topY + 2, r: orbR * 0.90,
+                theme: mpTheme, useHeroFace: false, ignoreCelebration: true, now: now, shadow: false, auraAlpha: 0, face: mpFace
               });
+              if (mpFace && mpFace.tear) {
+                ctx.fillStyle = "#60a5fa";
+                ctx.beginPath(); ctx.ellipse(mirX + orbR * 0.33, topY + 8, 3.5, 5.5, 0.15, 0, Math.PI * 2); ctx.fill();
+              }
             }
             ctx.restore();
           }
@@ -15484,9 +15667,10 @@
                 id: "mirror_drop", x: mirX, y: topY, r: mr * 1.12,
                 onDrop: function (ch) {
                   if (GAME_HANDLERS.emotion_mirror.isChoiceAccepted(ch)) {
-                    GAME_HANDLERS.emotion_mirror.completeMatch(EMOTIONS[ch.emoIdx], mirX, topY);
+                    GAME_HANDLERS.emotion_mirror.completeMatch(EMOTIONS[ch.emoIdx], mirX, topY, ch);
                   } else {
                     G.misses = (G.misses || 0) + 1;
+                    HintCoach.recordWrong();
                     playWoodClack(0.78);
                     speakOrbie(G.storyMode && G.story ? G.story.q : ("Can you find the " + EMOTIONS[G.idx].word + " face?"));
                   }
@@ -17932,13 +18116,13 @@
       const SCRIBBLE_BUF_N = 240;
       const RYB_CORNERS = {
         c000: [255, 253, 249], // Blank Warm White Paper
-        c100: [239,  52,  64], // Primary Red
-        c010: [253, 216,  24], // Primary Yellow
-        c001: [ 34, 118, 242], // Primary Blue
-        c110: [255, 134,  16], // Red + Yellow = Vivid Tangerine Orange!
-        c011: [ 24, 192,  76], // Yellow + Blue = Bright Kelly / Emerald Green!
-        c101: [154,  58, 236], // Red + Blue = Rich Royal Purple!
-        c111: [136,  92,  62]  // Heavy 3-Color Mix = Warm Terracotta Earth (delayed so it never turns brown fast!)
+        c100: [238,  44,  58], // Vivid Gouache Red
+        c010: [254, 218,  16], // Sunny Gouache Yellow
+        c001: [ 28, 112, 240], // Bright Cobalt Blue
+        c110: [255, 128,  10], // Red + Yellow = Vibrant Tangerine Orange!
+        c011: [ 22, 188,  72], // Yellow + Blue = Lush Emerald Green!
+        c101: [148,  52, 232], // Red + Blue = Rich Royal Violet!
+        c111: [128,  88,  58]  // Heavy 3-Color Mix = Warm Earth
       };
 
       function sampleRYBSubtractive(r, y, bl) {
@@ -18427,56 +18611,56 @@
                   const curPass = G.passId || 1;
                   const alreadyHitThisPass = G.pixLastPass && G.pixLastPass[idx] === curPass;
 
-                  if (curMax < 0.14) {
-                    // Fresh paper: lay down vivid primary smoothly
-                    G.pigR[idx] = clamp(curR + fr * fall * 0.62, 0, 1);
-                    G.pigY[idx] = clamp(curY + fy * fall * 0.62, 0, 1);
-                    G.pigB[idx] = clamp(curB + fb * fall * 0.62, 0, 1);
-                    if (G.pixLastPass && fall > 0.42) G.pixLastPass[idx] = curPass;
-                  } else if (!alreadyHitThisPass && fall > 0.24) {
-                    // Multi-Level Shade Blending!
-                    // Each stroke/swirl pass shifts the shade by ONE distinct level instead of locking at flat 50/50 orange:
-                    // - Pass 1 of Yellow over Red -> Scarlet / Vermilion Red-Orange
-                    // - Pass 2 -> True Tangerine Orange
-                    // - Pass 3 -> Warm Marigold Orange
-                    // - Pass 4 -> Golden Amber
-                    // - Pass 5 -> Light Honey Yellow-Orange -> Sunny Pale Yellow!
-                    if (G.pixLastPass && fall > 0.38) G.pixLastPass[idx] = curPass;
-                    const lvl = clamp(0.24 + fall * 0.16, 0.22, 0.38);
+                  if (curMax < 0.16) {
+                    // Fresh paper: lay down rich gouache primary smoothly
+                    G.pigR[idx] = clamp(curR + fr * fall * 0.74, 0, 1);
+                    G.pigY[idx] = clamp(curY + fy * fall * 0.76, 0, 1);
+                    G.pigB[idx] = clamp(curB + fb * fall * 0.74, 0, 1);
+                    if (G.pixLastPass && fall > 0.48) G.pixLastPass[idx] = curPass;
+                  } else if (!alreadyHitThisPass && fall > 0.16) {
+                    // Immediate True Subtractive Wet-on-Wet Blending!
+                    // Crossing Blue over Yellow immediately mixes both pigments (~0.85 + 0.85 -> vibrant Emerald Green!),
+                    // Red + Yellow -> Tangerine Orange, Red + Blue -> Royal Violet, while preserving multi-pass shading!
+                    if (G.pixLastPass && fall > 0.36) G.pixLastPass[idx] = curPass;
+                    const mixStrength = clamp(0.62 + fall * 0.32, 0.56, 0.92);
 
-                    const twoAlreadyRich =
-                      (curR > 0.35 && curY > 0.35) ||
-                      (curY > 0.35 && curB > 0.35) ||
-                      (curR > 0.35 && curB > 0.35);
-                    const thirdDampR = (twoAlreadyRich && curR < 0.22 && curY > 0.35 && curB > 0.35) ? 0.38 : 1.0;
-                    const thirdDampY = (twoAlreadyRich && curY < 0.22 && curR > 0.35 && curB > 0.35) ? 0.38 : 1.0;
-                    const thirdDampB = (twoAlreadyRich && curB < 0.22 && curR > 0.35 && curY > 0.35) ? 0.38 : 1.0;
-
-                    // Incoming channels step UP by one shade rung; non-incoming channels step DOWN once incoming is present,
-                    // so adding more yellow to orange progressively lightens orange level-by-level!
                     let nr = curR, ny = curY, nb = curB;
-                    if (fr > 0.25) {
-                      nr = clamp(curR + fr * lvl * 1.18 * thirdDampR, 0, 1);
+                    if (fr > 0.22) {
+                      const freshCross = curR < 0.28 && (curY > 0.28 || curB > 0.28);
+                      nr = freshCross
+                        ? clamp(Math.max(curR, Math.max(curY, curB) * 0.96 * mixStrength), 0, 1)
+                        : clamp(curR + fr * 0.34 * fall, 0, 1);
                     } else if (curR > 0.01) {
-                      const incomingAlreadyInMix = (fy > 0.25 && curY > 0.32) || (fb > 0.25 && curB > 0.32);
-                      const fadeR = incomingAlreadyInMix ? (lvl * 0.82) : (lvl * 0.34);
-                      nr = Math.max(0, curR * (1 - fadeR) - 0.015 * fadeR);
+                      const alreadyMixed = (fy > 0.22 && curY > 0.55) || (fb > 0.22 && curB > 0.55);
+                      nr = alreadyMixed ? Math.max(0, curR * (1 - 0.22 * fall)) : Math.max(curR * 0.94, Math.min(curR, 0.88));
                     }
 
-                    if (fy > 0.25) {
-                      ny = clamp(curY + fy * lvl * 1.24 * thirdDampY, 0, 1);
+                    if (fy > 0.22) {
+                      const freshCross = curY < 0.28 && (curR > 0.28 || curB > 0.28);
+                      ny = freshCross
+                        ? clamp(Math.max(curY, Math.max(curR, curB) * 0.98 * mixStrength), 0, 1)
+                        : clamp(curY + fy * 0.36 * fall, 0, 1);
                     } else if (curY > 0.01) {
-                      const incomingAlreadyInMix = (fr > 0.25 && curR > 0.32) || (fb > 0.25 && curB > 0.32);
-                      const fadeY = incomingAlreadyInMix ? (lvl * 0.78) : (lvl * 0.32);
-                      ny = Math.max(0, curY * (1 - fadeY) - 0.015 * fadeY);
+                      const alreadyMixed = (fr > 0.22 && curR > 0.55) || (fb > 0.22 && curB > 0.55);
+                      ny = alreadyMixed ? Math.max(0, curY * (1 - 0.20 * fall)) : Math.max(curY * 0.95, Math.min(curY, 0.90));
                     }
 
-                    if (fb > 0.25) {
-                      nb = clamp(curB + fb * lvl * 1.18 * thirdDampB, 0, 1);
+                    if (fb > 0.22) {
+                      const freshCross = curB < 0.28 && (curR > 0.28 || curY > 0.28);
+                      nb = freshCross
+                        ? clamp(Math.max(curB, Math.max(curR, curY) * 0.94 * mixStrength), 0, 1)
+                        : clamp(curB + fb * 0.34 * fall, 0, 1);
                     } else if (curB > 0.01) {
-                      const incomingAlreadyInMix = (fr > 0.25 && curR > 0.32) || (fy > 0.25 && curY > 0.32);
-                      const fadeB = incomingAlreadyInMix ? (lvl * 0.82) : (lvl * 0.34);
-                      nb = Math.max(0, curB * (1 - fadeB) - 0.015 * fadeB);
+                      const alreadyMixed = (fr > 0.22 && curR > 0.55) || (fy > 0.22 && curY > 0.55);
+                      nb = alreadyMixed ? Math.max(0, curB * (1 - 0.22 * fall)) : Math.max(curB * 0.94, Math.min(curB, 0.88));
+                    }
+
+                    // Suppress 3rd-channel mud so 2-color overlaps stay jewel-bright!
+                    const min3 = Math.min(nr, ny, nb);
+                    if (min3 > 0.16) {
+                      if (fr < 0.15 && nr === min3) nr *= 0.45;
+                      else if (fy < 0.15 && ny === min3) ny *= 0.45;
+                      else if (fb < 0.15 && nb === min3) nb *= 0.45;
                     }
 
                     G.pigR[idx] = nr;
@@ -22009,15 +22193,15 @@
               };
               if (!isPieceDragged(pid)) drawBugFn(ctx, bg.x, bg.y);
               if (G.flipped && canDragPieces() && !G.celebrateUntil) {
-                addDragPiece({ id: pid, x: bg.x, y: bg.y, r: 36, payload: bg, drawFn: drawBugFn });
+                addDragPiece({ id: pid, x: bg.x, y: bg.y, r: 36, payload: bg, noGlow: true, drawFn: drawBugFn });
               }
             });
 
             if (G.flipped && !G.celebrateUntil) {
               if (canDragPieces()) {
-                addDropZone({ id: "bug_basket_drop", x: b.cx, y: dishY, r: 88, onDrop: function (bg) { GAME_HANDLERS.flip_log.catchBug(bg); } });
+                addDropZone({ id: "bug_basket_drop", x: b.cx, y: dishY, r: 88, noGlow: true, hideIdleAura: true, onDrop: function (bg) { GAME_HANDLERS.flip_log.catchBug(bg); } });
               } else if (guideBug) {
-                drawGuideHalo(ctx, guideBug.x, guideBug.y, 32, now);
+                drawTapCue(ctx, guideBug.x, guideBug.y, now);
               }
             }
           }
@@ -22115,17 +22299,20 @@
       GAME_HANDLERS.laundry_chutes = {
         init: function () {
           G.sorted = 0;
-          G.falling = null; // { side: -1|1, u: 0..1, orb }
-          G.bonk = null;    // { u: 0..1, fromX, fromY }
-          this.nextOrb();
+          G.falling = null;
+          G.bonk = null;
+          this.nextOrb(false);
         },
-        nextOrb: function () {
-          const big = (G.sorted % 2 === 0) ? (Math.random() > 0.35) : (Math.random() < 0.35);
+        nextOrb: function (announceSize) {
+          const big = (G.sorted % 2 === 0) ? (G.sorted === 0 ? true : (Math.random() > 0.35)) : (G.sorted === 1 ? false : (Math.random() < 0.35));
           G.orb = {
             big: big,
             dots: Math.random() > 0.5,
             th: ["blue", "yellow", "green", "berry", "orange", "purple"][Math.floor(Math.random() * 6)]
           };
+          if (announceSize) {
+            speakOrbie(big ? "Big! Put it in the big hole!" : "Small! Put it in the small hole!");
+          }
         },
         tryDropIntoHole: function (pickBigHole, hx, hy) {
           if (G.falling || G.bonk) return;
@@ -22139,10 +22326,10 @@
               orb: Object.assign({}, G.orb)
             };
           } else {
-            // Too big for tiny hole (or rattling wrong hole): rubbery rim bonk & bounce out!
+            HintCoach.recordWrong();
             playWoodClack(0.72);
             G.bonk = { u: 0, hx: hx, hy: hy };
-            speakOrbie(G.orb.big ? "Whoa, Big Orbie is too wide for the little hole! Try the big hole!" : "Try dropping Little Orbie into the little cozy hole!");
+            speakOrbie(G.orb.big ? "That one is big! Try the big wide hole!" : "That one is small! Try the small hole!");
           }
         },
         tap: function (x, _y, b) {
@@ -22177,11 +22364,11 @@
               G.falling = null;
               G.sorted++;
               if (G.sorted >= 6) {
-                celebrateWin("Plunk! Every Big and Little Orbie tumbled right down its matching hole!");
-                this.init();
+                celebrateWin("Plunk! Every big and small ball tumbled right down its matching hole!");
+                scheduleGameTimeout(function () { GAME_HANDLERS.laundry_chutes.init(); speakOrbie("Big! Put the big one in the big hole!"); }, 1500);
                 return;
               }
-              this.nextOrb();
+              this.nextOrb(true);
             }
           }
 
@@ -22313,6 +22500,7 @@
             const nextOpen = G.pieces.findIndex(function (k) { return !k.done; });
             if (nextOpen >= 0) G.selectedIdx = nextOpen;
           } else {
+            HintCoach.recordWrong();
             playWoodClack(0.74);
             pieceObj.bonk = { u: 0, hx: holeLayout.x, hy: holeLayout.y };
             speakOrbie("Oops! Match the " + pieceObj.spec.label + " Orbie to the " + pieceObj.spec.label + " hole!");
@@ -26149,27 +26337,42 @@
         }
       };
 
-      // --- OUTDOOR GAME 13: CALM-FINGER TWILIGHT FIREFLY JAR ---
+      // --- OUTDOOR GAME 13: CALM-FINGER TWILIGHT FIREFLY JAR (Start Flying + Some in Jar + Gather on Stillness!) ---
       GAME_HANDLERS.firefly_jar = {
         init: function () {
           G.bugs = [];
-          for (let i = 0; i < 10; i++) {
+          // Start immediately with 9 fireflies flying peacefully over the pond and 3 glowing inside the jar!
+          for (let i = 0; i < 12; i++) {
+            const startInJar = i < 3;
+            const flyIdx = Math.max(0, i - 3);
+            const initU = clamp(0.14 + (flyIdx % 3) * 0.34 + (Math.random() - 0.5) * 0.16, 0.12, 0.88);
+            const initV = clamp(0.14 + Math.floor(flyIdx / 3) * 0.21 + (Math.random() - 0.5) * 0.10, 0.11, 0.64);
             G.bugs.push({
-              state: "in_jar", // "in_jar" | "emerging" | "flying" | "returning"
-              u: 0.5,
-              v: 0.78,
-              targetU: 0.14 + (i % 5) * 0.18 + (Math.random() - 0.5) * 0.08,
-              targetV: 0.14 + Math.floor(i / 5) * 0.24 + (Math.random() - 0.5) * 0.09,
+              state: startInJar ? "in_jar" : "flying",
+              u: startInJar ? 0.5 : initU,
+              v: startInJar ? 0.78 : initV,
+              targetU: initU,
+              targetV: initV,
               emergeU: 0,
               startX: 0,
               startY: 0,
               ctrlX: 0,
               ctrlY: 0,
               ph: Math.random() * 6.28,
+              orbitR: 18 + (i % 4) * 9,
+              gatheredChimed: false,
               offUntil: 0
             });
           }
           G.jarBounce = 0;
+          G.fingerDown = false;
+          G.fingerX = 0;
+          G.fingerY = 0;
+          G.prevFingerX = 0;
+          G.prevFingerY = 0;
+          G.fingerVel = 0;
+          G.stillTime = 0;
+          G.gatherCelebrated = false;
         },
         getJarPos: function (b) {
           return { x: b.cx, y: b.y + b.h - 76 };
@@ -26178,30 +26381,27 @@
           const jar = this.getJarPos(b);
           const inJarList = G.bugs.filter(function (f) { return f.state === "in_jar"; });
           if (inJarList.length === 0) {
-            // All fireflies are flying free — gentle lantern chime calls them swirling back into the jar mouth so you can release them again!
-            const anyFlying = G.bugs.some(function (f) { return f.state === "flying"; });
-            if (!anyFlying) return;
+            // Keep at least 2-3 cozy lantern fireflies if tapped when empty
+            const flyingList = G.bugs.filter(function (f) { return f.state === "flying"; });
+            if (!flyingList.length) return;
             G.jarBounce = 1.0;
             playSoftMoonCraterChime(4, "med");
-            G.bugs.forEach(function (f, idx) {
-              if (f.state === "flying") {
-                f.state = "returning";
-                f.emergeU = -idx * 0.04;
-                f.startX = b.x + f.u * b.w;
-                f.startY = b.y + f.v * b.h;
-              }
+            flyingList.slice(0, 3).forEach(function (f, idx) {
+              f.state = "returning";
+              f.emergeU = -idx * 0.05;
+              f.startX = b.x + f.u * b.w;
+              f.startY = b.y + f.v * b.h;
             });
             return;
           }
-          // Release 3 fireflies (or remaining) flying physically UP and OUT of the jar's top opening!
           G.jarBounce = 1.0;
-          playMarimba((10 - inJarList.length) % 8, 0, 0.26);
+          playMarimba((12 - inJarList.length) % 8, 0, 0.26);
           const batch = inJarList.slice(0, 3);
           batch.forEach(function (f, bi) {
             f.state = "emerging";
             f.emergeU = -bi * 0.14;
             f.startX = jar.x + (bi - 1) * 7;
-            f.startY = jar.y - 44; // Top mouth rim of the glass jar!
+            f.startY = jar.y - 44;
             const destU = clamp(0.13 + Math.random() * 0.74, 0.12, 0.88);
             const destV = clamp(0.12 + Math.random() * 0.50, 0.10, 0.62);
             f.targetU = destU;
@@ -26213,47 +26413,80 @@
           });
           HopFX.spawnSplash(jar.x, jar.y - 46, "#fde047", 8);
         },
-        touchFireflyAt: function (x, y, b) {
-          const now = performance.now();
-          let hitAny = false;
-          G.bugs.forEach(function (f, i) {
-            if (f.state !== "flying" && f.state !== "emerging") return;
-            const fx = b.x + f.u * b.w, fy = b.y + f.v * b.h;
-            if (dist(x, y, fx, fy) < 42) {
-              // Turn its lantern glow OFF for 1 full second, then automatically turn right back ON!
-              f.offUntil = now + 1000;
-              f.justBlinkedBack = false;
-              hitAny = true;
-              playWoodClack(1.25 + (i % 3) * 0.08);
-            }
-          });
-          return hitAny;
-        },
         down: function (x, y, b) {
-          if (this.touchFireflyAt(x, y, b)) return;
           const jar = this.getJarPos(b);
-          if (dist(x, y, jar.x, jar.y) < 86) {
+          if (dist(x, y, jar.x, jar.y + 8) < 62) {
             this.releaseFromJar(b);
+            return;
+          }
+          G.fingerDown = true;
+          G.fingerX = x; G.fingerY = y;
+          G.prevFingerX = x; G.prevFingerY = y;
+          G.fingerVel = 0;
+          G.stillTime = 0.05;
+          G.gatherCelebrated = false;
+          G.bugs.forEach(function (f) { f.gatheredChimed = false; });
+        },
+        move: function (x, y) {
+          if (!G.fingerDown) return;
+          const stepD = dist(x, y, G.fingerX, G.fingerY);
+          G.fingerX = x;
+          G.fingerY = y;
+          if (stepD > 10) {
+            // Fast movement breaks stillness — stillness is key!
+            G.stillTime = 0;
+            G.gatherCelebrated = false;
+            G.bugs.forEach(function (f) { f.gatheredChimed = false; });
           }
         },
-        move: function (x, y, b) {
-          this.touchFireflyAt(x, y, b);
+        up: function () {
+          G.fingerDown = false;
+          G.stillTime = 0;
+          G.fingerVel = 0;
         },
-        up: function () {},
         tap: function () {},
         render: function (ctx, W, H, dt, now) {
           const b = renderWorkbenchFrame(ctx, W, H, "pond");
           if (!G.bugs) this.init();
           G.jarBounce = Math.max(0, (G.jarBounce || 0) - dt * 4.2);
 
+          if (G.fingerDown) {
+            const instVel = dist(G.fingerX, G.fingerY, G.prevFingerX, G.prevFingerY) / Math.max(0.008, dt);
+            G.prevFingerX = G.fingerX;
+            G.prevFingerY = G.fingerY;
+            G.fingerVel = lerp(G.fingerVel || 0, instVel, 0.38);
+            if (G.fingerVel <= 78) {
+              G.stillTime = (G.stillTime || 0) + dt;
+            } else {
+              G.stillTime = 0;
+              G.gatherCelebrated = false;
+            }
+          } else {
+            G.stillTime = 0;
+            G.fingerVel = 0;
+          }
+          const isCalmStill = Boolean(G.fingerDown && G.stillTime >= 0.16);
+
           const jar = this.getJarPos(b);
           const jSquash = Math.sin(G.jarBounce * Math.PI) * 0.08;
 
-          // Fireflies still glowing cozily INSIDE the glass jar before being tapped out
-          let inJarCnt = 0;
+          // Soft Golden Stillness Aura Around Child's Calm Held Fingertip
+          if (isCalmStill) {
+            const calmU = clamp((G.stillTime - 0.16) / 1.1, 0.18, 1.0);
+            const ringR = 30 + calmU * 24 + Math.sin(now * 0.005) * 4;
+            const sg = ctx.createRadialGradient(G.fingerX, G.fingerY, 4, G.fingerX, G.fingerY, ringR);
+            sg.addColorStop(0, "rgba(254, 249, 195, " + (0.42 * calmU).toFixed(2) + ")");
+            sg.addColorStop(0.55, "rgba(253, 224, 71, " + (0.22 * calmU).toFixed(2) + ")");
+            sg.addColorStop(1, "rgba(253, 224, 71, 0)");
+            ctx.save();
+            ctx.fillStyle = sg;
+            ctx.beginPath(); ctx.arc(G.fingerX, G.fingerY, ringR, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+
+          // Fireflies glowing cozily INSIDE the glass jar
           G.bugs.forEach(function (f, i) {
             if (f.state !== "in_jar") return;
-            inJarCnt++;
             const jx = jar.x + Math.sin(now * 0.0032 + i * 1.3) * 20;
             const jy = jar.y + 6 + Math.cos(now * 0.0041 + i * 1.7) * 18;
             const jg = ctx.createRadialGradient(jx, jy, 1, jx, jy, 15);
@@ -26271,7 +26504,10 @@
           });
           drawCastOrbie(ctx, { x: jar.x - 96, y: jar.y + 12, r: 30, theme: "hero", useHeroFace: true, now: now, auraAlpha: 0.30 });
 
-          // Step & Render Fireflies Flying Out of Jar Mouth and Drifting Over Twilight Pond!
+          let gatheredNearFinger = 0;
+          let flyingTotal = 0;
+
+          // Step & Render Fireflies Flying & Gathering Gently to a Calm Still Finger!
           G.bugs.forEach(function (f, i) {
             if (f.state === "in_jar") return;
             let fx, fy;
@@ -26300,10 +26536,42 @@
                 return;
               }
             } else {
-              fx = b.x + f.u * b.w + Math.sin(now * 0.0019 + f.ph) * 34 * dt;
-              fy = b.y + f.v * b.h + Math.cos(now * 0.0016 + f.ph * 1.3) * 26 * dt;
-              f.u = clamp((fx - b.x) / b.w, 0.10, 0.90);
-              f.v = clamp((fy - b.y) / b.h, 0.10, 0.68);
+              flyingTotal++;
+              const curX = b.x + f.u * b.w;
+              const curY = b.y + f.v * b.h;
+              if (isCalmStill) {
+                // Glide warmly toward the child's still finger and orbit gently around it!
+                const orbAng = now * 0.0018 * (i % 2 === 0 ? 1 : -1) + f.ph;
+                const rad = f.orbitR || 26;
+                const tx = G.fingerX + Math.cos(orbAng) * rad;
+                const ty = G.fingerY - 8 + Math.sin(orbAng) * (rad * 0.74);
+                const pull = clamp(dt * (1.55 + Math.min(1.6, G.stillTime * 0.75)), 0, 0.22);
+                fx = lerp(curX, tx, pull);
+                fy = lerp(curY, ty, pull);
+                if (dist(fx, fy, G.fingerX, G.fingerY) < 62) {
+                  gatheredNearFinger++;
+                  if (!f.gatheredChimed) {
+                    f.gatheredChimed = true;
+                    playSoftMoonCraterChime(i % 7, "tiny");
+                  }
+                }
+              } else if (G.fingerDown && G.fingerVel > 95) {
+                // Wiggling fast makes fireflies drift shyly back — teaching gentle stillness!
+                const dFin = dist(curX, curY, G.fingerX, G.fingerY);
+                if (dFin < 125 && dFin > 1) {
+                  const awayA = Math.atan2(curY - G.fingerY, curX - G.fingerX);
+                  fx = curX + Math.cos(awayA) * 105 * dt;
+                  fy = curY + Math.sin(awayA) * 105 * dt;
+                } else {
+                  fx = curX + Math.sin(now * 0.0019 + f.ph) * 34 * dt;
+                  fy = curY + Math.cos(now * 0.0016 + f.ph * 1.3) * 26 * dt;
+                }
+              } else {
+                fx = curX + Math.sin(now * 0.0019 + f.ph) * 34 * dt;
+                fy = curY + Math.cos(now * 0.0016 + f.ph * 1.3) * 26 * dt;
+              }
+              f.u = clamp((fx - b.x) / b.w, 0.08, 0.92);
+              f.v = clamp((fy - b.y) / b.h, 0.08, 0.74);
             }
 
             const isOff = (now < (f.offUntil || 0));
@@ -26336,8 +26604,11 @@
             ctx.beginPath(); ctx.ellipse(fx, fy + 2.5, 3.0, 2.8, 0, 0, Math.PI * 2); ctx.fill();
           });
 
-          if (inJarCnt > 0) {
-            drawGuideHalo(ctx, jar.x, jar.y - 10, 58, now);
+          if (isCalmStill && !G.gatherCelebrated && flyingTotal >= 4 && gatheredNearFinger >= Math.min(6, flyingTotal)) {
+            G.gatherCelebrated = true;
+            celebrateWin("Look how calm and still you held your finger! Every firefly came right to you!");
+          } else if (!G.fingerDown) {
+            drawTapCue(ctx, b.cx, b.y + b.h * 0.38, now);
           }
         }
       };
@@ -27270,30 +27541,33 @@
           roundRect(ctx, sx, sy, sw, sh, 22); ctx.clip();
 
           const ng = ctx.createLinearGradient(0, sy, 0, sy + sh);
-          ng.addColorStop(0, "#020617"); ng.addColorStop(0.65, "#0f172a"); ng.addColorStop(1, "#1e1b4b");
+          ng.addColorStop(0, "#010206"); ng.addColorStop(0.60, "#02040d"); ng.addColorStop(1, "#050916");
           ctx.fillStyle = ng;
           ctx.fillRect(sx, sy, sw, sh);
 
-          for (let i = 0; i < 38; i++) {
+          for (let i = 0; i < 32; i++) {
             const tx = sx + 16 + ((i * 79) % Math.max(40, sw - 32));
             const ty = sy + 14 + ((i * 53) % Math.max(40, sh - 28));
-            const tw = 0.28 + 0.55 * Math.abs(Math.sin(now * 0.0024 + i));
+            const nearSpot = dist(G.spotX, G.spotY, tx, ty) < 110;
+            const tw = (nearSpot ? 0.34 : 0.07) + (nearSpot ? 0.42 : 0.11) * Math.abs(Math.sin(now * 0.0024 + i));
             ctx.fillStyle = "rgba(226, 232, 240, " + tw.toFixed(2) + ")";
-            ctx.beginPath(); ctx.arc(tx, ty, 1.3 + (i % 2) * 0.6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(tx, ty, 1.1 + (i % 2) * 0.5, 0, Math.PI * 2); ctx.fill();
           }
 
-          const mg = ctx.createRadialGradient(G.spotX, G.spotY, 8, G.spotX, G.spotY, 92);
-          mg.addColorStop(0, "rgba(254, 249, 195, 0.92)");
-          mg.addColorStop(0.55, "rgba(253, 224, 71, 0.36)");
-          mg.addColorStop(1, "rgba(253, 224, 71, 0)");
+          const mg = ctx.createRadialGradient(G.spotX, G.spotY, 10, G.spotX, G.spotY, 104);
+          mg.addColorStop(0, "rgba(255, 251, 215, 0.95)");
+          mg.addColorStop(0.50, "rgba(253, 224, 71, 0.42)");
+          mg.addColorStop(0.82, "rgba(56, 189, 248, 0.10)");
+          mg.addColorStop(1, "rgba(2, 6, 23, 0)");
           ctx.fillStyle = mg;
-          ctx.beginPath(); ctx.arc(G.spotX, G.spotY, 92, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(G.spotX, G.spotY, 104, 0, Math.PI * 2); ctx.fill();
 
           NIGHT_HIDDEN_FRIENDS.forEach(function (fr) {
             const fx = b.x + fr.u * b.w, fy = b.y + fr.v * b.h;
             const d = dist(G.spotX, G.spotY, fx, fy);
-            const foundRecently = G.foundFriends[fr.id] && (now - G.foundFriends[fr.id] < 3800);
-            const alpha = foundRecently ? 1.0 : clamp(1.18 - d / 92, 0.16, 1.0);
+            const foundRecently = G.foundFriends[fr.id] && (now - G.foundFriends[fr.id] < 3200);
+            const alpha = foundRecently ? 1.0 : clamp(1.08 - d / 88, 0, 1.0);
+            if (alpha <= 0.01) return;
             ctx.save();
             ctx.globalAlpha = alpha;
             drawNightWonderCritter(ctx, fr.id, fx, fy, foundRecently ? 1.15 : 0.96, Boolean(foundRecently), now);
@@ -27334,8 +27608,8 @@
             const nearBeam = dist(G.spotX, G.spotY, px, py) < 88;
             const isSpeakingThis = (G.activePhonemeIdx === idx);
             const pulse = isSpeakingThis ? 1.24 : (sn.lit ? (1 + Math.sin(now * 0.008 + idx) * 0.08) : (idx === nextUnlitIdx ? (0.94 + Math.sin(now * 0.006) * 0.07) : 0.84));
-            ctx.fillStyle = sn.lit ? "#fde047" : (nearBeam || idx === nextUnlitIdx ? "rgba(253, 224, 71, 0.62)" : "rgba(148, 163, 184, 0.34)");
-            ctx.strokeStyle = sn.lit ? "#fffbeb" : "rgba(226, 232, 240, 0.48)";
+            ctx.fillStyle = sn.lit ? "#fde047" : (nearBeam ? "rgba(253, 224, 71, 0.72)" : (idx === nextUnlitIdx ? "rgba(253, 224, 71, 0.22)" : "rgba(148, 163, 184, 0.08)"));
+            ctx.strokeStyle = sn.lit ? "#fffbeb" : (nearBeam ? "rgba(255, 251, 235, 0.68)" : "rgba(148, 163, 184, 0.14)");
             ctx.lineWidth = sn.lit ? 2.8 : 1.6;
             drawStarShape(ctx, px, py, 32 * pulse, 15 * pulse, 5);
             ctx.fill(); ctx.stroke();
@@ -29729,7 +30003,7 @@
               G.ribbonBroken = true;
               G.ribbonSnapAnim = 0.01;
               G.winUntil = now + 2500;
-              HopFX.spawnSplash(b.x + b.w - 64, b.cy + 20, "#fde047", 18);
+              HopFX.spawnSplash(b.cx, b.y + b.h - 86, "#fde047", 18);
               celebrateWin("Hooray! You broke the finish ribbon! Everybody finishes together!");
             }
           } else {
@@ -29763,10 +30037,10 @@
           ctx.fillStyle = "#78350f";
           ctx.font = "900 13.5px 'Trebuchet MS', sans-serif";
           ctx.textAlign = "left"; ctx.textBaseline = "top";
-          ctx.fillText("🏁 3-Lane Friendly Footrace", infoX, camY + 4);
+          ctx.fillText("🏁 Oval Stadium Track Footrace", infoX, camY + 4);
           ctx.font = "700 11px 'Trebuchet MS', sans-serif";
           ctx.fillStyle = "#92400e";
-          ctx.fillText(G.raceStarted ? "Clover paces right with you!" : "Run in place or tap Steps below!", infoX, camY + 23);
+          ctx.fillText(G.raceStarted ? "Race all the way around the track!" : "Run in place or tap Steps below!", infoX, camY + 23);
 
           const mtrY = camY + 46;
           ctx.fillStyle = "rgba(120, 53, 15, 0.16)";
@@ -29779,86 +30053,103 @@
           }
 
           const padBtnH = 42;
-          const trTop = camY + camH + 12;
-          const trH = Math.max(144, b.y + b.h - padBtnH - 18 - trTop);
-          const trX = b.x + 14, trW = b.w - 28;
-          const laneH = trH / 3;
+          const trTop = camY + camH + 10;
+          const trH = Math.max(156, b.y + b.h - padBtnH - 16 - trTop);
+          const trX = b.x + 12, trW = b.w - 24;
+          const cxT = trX + trW * 0.5;
+          const cyT = trTop + trH * 0.5;
+          const outerRx = trW * 0.46;
+          const outerRy = trH * 0.45;
+          const bandW = clamp(Math.min(outerRx, outerRy) * 0.19, 13, 24);
 
+          // Meadow stadium outer turf frame
           ctx.save();
-          const laneColors = ["#fde68a", "#fed7aa", "#d9f99d"];
-          const laneBorders = ["#d97706", "#ea580c", "#65a30d"];
-          roundRect(ctx, trX, trTop, trW, trH, 18);
-          ctx.clip();
-          for (let i = 0; i < 3; i++) {
-            const ly = trTop + i * laneH;
-            ctx.fillStyle = laneColors[i];
-            ctx.fillRect(trX, ly, trW, laneH + 1);
-            if (i > 0) {
-              ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-              ctx.lineWidth = 3;
-              ctx.setLineDash([10, 8]);
-              ctx.beginPath(); ctx.moveTo(trX + 8, ly); ctx.lineTo(trX + trW - 8, ly); ctx.stroke();
-              ctx.setLineDash([]);
-            }
-            ctx.fillStyle = laneBorders[i];
-            ctx.beginPath(); ctx.arc(trX + 20, ly + laneH * 0.5, 11, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = "#fffdf7"; ctx.font = "900 12px 'Trebuchet MS', sans-serif";
-            ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            ctx.fillText(String(i + 1), trX + 20, ly + laneH * 0.5 + 0.5);
+          ctx.fillStyle = "#bbf7d0";
+          ctx.strokeStyle = "#78350f";
+          ctx.lineWidth = 3.2;
+          roundRect(ctx, trX, trTop, trW, trH, 22);
+          ctx.fill();
+          ctx.stroke();
+
+          // 3 Concentric Curved Oval Running Lanes + Lush Green Center Infield!
+          const ringFills = ["#fed7aa", "#fde68a", "#fecaca"];
+          for (let ring = 0; ring < 3; ring++) {
+            const rx = Math.max(24, outerRx - ring * bandW);
+            const ry = Math.max(20, outerRy - ring * bandW);
+            ctx.fillStyle = ringFills[ring];
+            ctx.beginPath();
+            ctx.ellipse(cxT, cyT, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = ring === 0 ? "#9a3412" : "rgba(255,255,255,0.88)";
+            ctx.lineWidth = ring === 0 ? 3 : 2.2;
+            if (ring > 0) ctx.setLineDash([8, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
           }
-          ctx.restore();
-          ctx.strokeStyle = "#78350f"; ctx.lineWidth = 3.5;
-          roundRect(ctx, trX, trTop, trW, trH, 18); ctx.stroke();
 
-          const startX = trX + 50;
-          const finishX = trX + trW - 42;
-          ctx.strokeStyle = "rgba(255,255,255,0.9)";
-          ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.moveTo(startX, trTop + 6); ctx.lineTo(startX, trTop + trH - 6); ctx.stroke();
+          // Inner green stadium grass infield
+          const inRx = Math.max(16, outerRx - 3 * bandW);
+          const inRy = Math.max(14, outerRy - 3 * bandW);
+          const ig = ctx.createRadialGradient(cxT, cyT, 6, cxT, cyT, Math.max(inRx, inRy));
+          ig.addColorStop(0, "#86efac");
+          ig.addColorStop(1, "#22c55e");
+          ctx.fillStyle = ig;
+          ctx.strokeStyle = "#15803d";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.ellipse(cxT, cyT, inRx, inRy, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
 
-          const sq = 10;
-          for (let r = 0; r < Math.floor((trH - 8) / sq); r++) {
+          // Checkered Start / Finish Line at Bottom Straightaway (ang = PI/2, running counter-clockwise around the oval!)
+          const finTopY = cyT + inRy;
+          const finBotY = cyT + outerRy;
+          const sq = 7;
+          const rows = Math.max(2, Math.floor((finBotY - finTopY) / sq));
+          for (let r = 0; r < rows; r++) {
             for (let c = 0; c < 2; c++) {
               ctx.fillStyle = ((r + c) % 2 === 0) ? "#1c1917" : "#fffbeb";
-              ctx.fillRect(finishX - 10 + c * sq, trTop + 4 + r * sq, sq, sq);
+              ctx.fillRect(cxT - sq + c * sq, finTopY + r * sq, sq, sq);
             }
           }
 
-          const sorted = G.racers.slice().sort(function (a, b2) { return b2.pos - a.pos; });
-          const rankLabels = ["1st", "2nd", "3rd"];
-          const orbR = clamp(laneH * 0.26, 14, 24);
-          for (let i = 0; i < 3; i++) {
-            const rc = G.racers[i];
-            const rx = lerp(startX, finishX, clamp(rc.pos, 0, 1.03));
-            const ry = trTop + (i + 0.52) * laneH;
-            const rnk = sorted.indexOf(rc);
-            const tag = rc.id === "you" ? ("YOU · " + rankLabels[rnk]) : (rc.name + " · " + rankLabels[rnk]);
-            drawRunnerOrbieRacer(ctx, rx, ry, orbR, rc.theme, rc.band, tag, rc.stride, clamp(rc.speed * 5.5, 0, 1), Boolean(G.winUntil), now);
-          }
-
-          ctx.save();
-          [trTop + 6, trTop + trH - 6].forEach(function (py) {
-            ctx.fillStyle = "#b45309"; ctx.strokeStyle = "#451a03"; ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.arc(finishX, py, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          // Red Finish Ribbon Stretched Across All 3 Lanes at the Finish Line
+          [finTopY, finBotY].forEach(function (py) {
+            ctx.fillStyle = "#b45309"; ctx.strokeStyle = "#451a03"; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(cxT, py, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           });
           if (!G.ribbonBroken) {
-            const bowX = finishX + Math.sin(now * 0.005) * 3;
-            ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 7;
-            ctx.beginPath(); ctx.moveTo(finishX, trTop + 10);
-            ctx.quadraticCurveTo(bowX + 6, trTop + trH * 0.5, finishX, trTop + trH - 10);
-            ctx.stroke();
-            ctx.strokeStyle = "#fde047"; ctx.lineWidth = 2;
-            ctx.stroke();
+            ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.moveTo(cxT, finTopY + 3); ctx.lineTo(cxT, finBotY - 3); ctx.stroke();
           } else {
-            const snap = G.ribbonSnapAnim * 36;
-            ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 6;
-            ctx.beginPath(); ctx.moveTo(finishX, trTop + 10);
-            ctx.quadraticCurveTo(finishX + 18 + snap, trTop + trH * 0.28, finishX + 8 + snap, trTop + trH * 0.42 - snap * 0.4);
-            ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(finishX, trTop + trH - 10);
-            ctx.quadraticCurveTo(finishX + 18 + snap, trTop + trH * 0.72, finishX + 8 + snap, trTop + trH * 0.58 + snap * 0.4);
-            ctx.stroke();
+            const snap = G.ribbonSnapAnim * 24;
+            ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 4.5;
+            ctx.beginPath(); ctx.moveTo(cxT, finTopY + 3); ctx.lineTo(cxT + 14 + snap, finTopY + (finBotY - finTopY) * 0.35); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(cxT, finBotY - 3); ctx.lineTo(cxT + 14 + snap, finTopY + (finBotY - finTopY) * 0.65); ctx.stroke();
           }
+
+          // Position All 3 Runners Around Their Own Oval Lane (0..1 = 1 full 360-degree lap!)
+          const sorted = G.racers.slice().sort(function (a, b2) { return b2.pos - a.pos; });
+          const rankLabels = ["1st", "2nd", "3rd"];
+          const orbR = clamp(bandW * 0.44, 11, 18);
+          const drawList = G.racers.map(function (rc, laneIdx) {
+            const laneRx = outerRx - (laneIdx + 0.5) * bandW;
+            const laneRy = outerRy - (laneIdx + 0.5) * bandW;
+            // Start just past bottom finish line and run counter-clockwise all the way around back to PI/2!
+            const theta = (Math.PI * 0.5) - clamp(rc.pos, 0, 1.02) * (Math.PI * 2);
+            return {
+              rc: rc,
+              rx: cxT + Math.cos(theta) * laneRx,
+              ry: cyT + Math.sin(theta) * laneRy,
+              rnk: sorted.indexOf(rc)
+            };
+          }).sort(function (a, b2) { return a.ry - b2.ry; });
+
+          drawList.forEach(function (item) {
+            const rc = item.rc;
+            const tag = rc.id === "you" ? ("YOU · " + rankLabels[item.rnk]) : (rc.name + " · " + rankLabels[item.rnk]);
+            drawRunnerOrbieRacer(ctx, item.rx, item.ry, orbR, rc.theme, rc.band, tag, rc.stride, clamp(rc.speed * 5.5, 0, 1), Boolean(G.winUntil), now);
+          });
           ctx.restore();
 
           const btnW = Math.min(148, (b.w - 44) * 0.5);
@@ -30695,6 +30986,29 @@
         music_windchimes: true,
         scribble_blender: true
       };
+      const SENSOR_PREP_PREFIX = {
+        tumbling_stomp_trampoline: "Put your phone flat on the floor first! ",
+        jump_rocket: "Put your phone flat on the floor, or tap the launcher! ",
+        elephant_mouse: "Put your phone flat on the floor for Elephant, or hold it steady to walk for Mouse! ",
+        tumbling_tilt_wobble: "Hold your phone flat with both hands and get ready to tilt! ",
+        tumbling_egg_walk: "Hold your phone flat like a spoon and get ready to walk slowly! ",
+        tilt_paint: "Get ready to tilt your phone left and right! ",
+        dewdrop_leaf: "Get ready to tilt your phone gently! ",
+        tumbling_shake_smoothie: "Hold your phone tight with both hands and get ready to shake! ",
+        tumbling_blow_windmill: "Hold the bottom of your phone near your mouth and get ready to blow! ",
+        tumbling_feather_puff: "Hold your phone near your mouth and get ready to puff gently! ",
+        blow_whisper_roar: "Hold your phone near your mouth and get ready to blow a steady breeze! ",
+        dandelion_wish: "Get ready to blow gently on the screen, or swipe the breeze! ",
+        bubble_pond: "Get ready to blow gently into the mic, or tap the wand! ",
+        tumbling_three_racer: "Set your phone down propped up so you can see yourself, then get ready to run! ",
+        tumbling_balloon_run: "Set your phone down propped up so you can see yourself! ",
+        tumbling_sleeping_bear: "Prop your phone up on the floor and step back where the camera sees you! ",
+        cleanup_monster: "Prop your phone up and step back so you can jump and wave on camera! ",
+        tumbling_duck_hop: "Prop your phone up so the camera sees your whole body! ",
+        freeze_bell: "Prop your phone up and get ready to dance and freeze! ",
+        left_right_five: "Prop your phone up like a mirror and step back! "
+      };
+
       function announceCurrentGame() {
         const gm = ALL_GAMES_BY_ID[state.activeGameId];
         if (!gm) return;
@@ -30702,7 +31016,26 @@
           stopOrbieSpeech();
           return;
         }
-        speakOrbie(gm.prompt);
+        if (gm.id === "laundry_chutes" && G.orb) {
+          speakOrbie(G.orb.big ? "Big! Put the big one in the big wide hole!" : "Small! Put the small one in the small hole!");
+          return;
+        }
+        if (gm.id === "popcorn_skillet" && G.kernels) {
+          const n = G.ageCount || G.kernels.length;
+          const w = POP_AGE_WORDS[n] || String(n);
+          speakOrbie("Let's pop " + w + " pieces of popcorn into the bowl!");
+          return;
+        }
+        if (gm.id === "elephant_mouse" && G.goalSteps) {
+          speakOrbie(
+            G.isBig
+              ? ("Put your phone flat on the floor first! Take " + G.goalSteps + " big stomps across the bridge!")
+              : ("Hold your phone steady and get ready! Walk " + G.goalSteps + " soft tiptoe steps across the bridge!")
+          );
+          return;
+        }
+        const prep = SENSOR_PREP_PREFIX[gm.id] || "";
+        speakOrbie(prep + gm.prompt);
       }
 
       function autoPrepareGameSensors(gm) {
@@ -30746,7 +31079,8 @@
         state.activeGroupId = gm.groupId;
         state.walkthroughMoves = 0;
         state.lastGameInputAt = performance.now();
-        state.guideNudgeUntil = performance.now() + 3400;
+        state.guideNudgeUntil = 0;
+        HintCoach.resetForGame(state.lastGameInputAt);
 
         document.getElementById("rugHud").classList.add("hidden");
         document.getElementById("gameHud").classList.remove("hidden");
@@ -31084,6 +31418,8 @@
           rugDrag.effectRigHit = false;
 
           state.walkthroughMoves++;
+          HintCoach.touchHeartbeat();
+          if (!canDragPieces()) HintCoach.recordProgress();
           rugDrag.gameDown = true;
           rugDrag.gameStartX = x;
           rugDrag.gameStartY = y;
@@ -42721,22 +43057,32 @@
               if (tok !== moonToken) break;
               await new Promise(function (r) { setTimeout(r, 55); });
             } else if (item.kind === "blend_word") {
-              await new Promise(function (r) { setTimeout(r, 95); });
+              await new Promise(function (r) { setTimeout(r, 120); });
               if (tok !== moonToken) break;
-              var bSeq = startNewSpeechRun();
-              // 1. Fox's exact coarticulated slide blend across the 3 sounds!
-              var blendClip = await buildSlideBlendAudioClip(item.letters, item.word, true);
-              if (tok !== moonToken) break;
-              if (blendClip) {
-                await playClipObject(blendClip, bSeq, item.onBlendProgress);
+              // Smooth shooting-star visual glide across the 3 stars WITHOUT distorted 4.5x stretched single-word screams!
+              if (typeof item.onBlendProgress === "function") {
+                for (var gs = 0; gs <= 8 && tok === moonToken; gs++) {
+                  item.onBlendProgress(gs / 8);
+                  await new Promise(function (r) { setTimeout(r, 32); });
+                }
               }
               if (tok !== moonToken) break;
-              await new Promise(function (r) { setTimeout(r, 105); });
-              if (tok !== moonToken) break;
-              // 2. Fox's 1.0x natural spoken whole word!
+              // Multi-word calm bedtime phrases 100% bypass corrupted words-v74 single-word R2 clips (like screaming "Mop." or clipped "Hat.")!
+              var CALM_MOON_WORD_PHRASES = {
+                mop: "Mop. Clean mop.",
+                cat: "Cat. Little cat.",
+                hop: "Hop. Bunny hop.",
+                bug: "Bug. Tiny bug.",
+                sun: "Sun. Warm sun.",
+                fan: "Fan. Cool fan.",
+                dog: "Dog. Friendly dog.",
+                hat: "Hat. Cozy hat.",
+                pig: "Pig. Pink pig."
+              };
+              var wKey = String(item.word || "").toLowerCase().trim();
+              var calmPhrase = CALM_MOON_WORD_PHRASES[wKey] || ("That spells " + resolveCleanSpokenWord(wKey) + ".");
               var wSeq = startNewSpeechRun();
-              var cleanWord = resolveCleanSpokenWord(item.word) + ".";
-              await playWordOrPhrase(cleanWord, wSeq);
+              await playWordOrPhrase(calmPhrase, wSeq);
               if (tok === moonToken && typeof item.onDone === "function") {
                 item.onDone();
               }
@@ -42759,7 +43105,8 @@
             var w = typeof wObj === "string" ? wObj : (wObj && wObj.word);
             var lets = (wObj && wObj.letters) || (w ? w.split("") : []);
             lets.forEach(function (ch) { getPurePhonemeClip(ch); });
-            if (w) phrases.push(resolveCleanSpokenWord(w) + ".");
+            var CALM_PRE = { mop: "Mop. Clean mop.", cat: "Cat. Little cat.", hop: "Hop. Bunny hop.", bug: "Bug. Tiny bug.", sun: "Sun. Warm sun.", fan: "Fan. Cool fan.", dog: "Dog. Friendly dog.", hat: "Hat. Cozy hat.", pig: "Pig. Pink pig." };
+            if (w) phrases.push(CALM_PRE[String(w).toLowerCase()] || ("That spells " + resolveCleanSpokenWord(w) + "."));
           });
           warmPhraseBytes(phrases);
         },
@@ -43646,6 +43993,282 @@
         } else if (act === "books") openFirstReadersModal();
         else if (act === "moon") openGameById("moon_spin_craters");
       });
+
+
+      // =====================================================================
+      // PLAYRUG v61: ACTIVITY ROOM 3-SECOND-HOLD + MULTIPLICATION GATE
+      // LIVE SENSOR CALIBRATION STUDIO (Rolling Tilt Ball + Live Sound/Motion Bars)
+      // =====================================================================
+      (function installActivityRoomCalibrationStudio() {
+        const holdBtn = document.getElementById("activityCalHoldBtn");
+        const holdFill = document.getElementById("activityCalHoldFill");
+        if (!holdBtn) return;
+
+        const overlay = document.createElement("div");
+        overlay.id = "prCalibrationModal";
+        overlay.className = "hidden";
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.style.cssText = "position:fixed;inset:0;z-index:9600;background:rgba(24,13,5,0.66);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;";
+        overlay.innerHTML =
+          '<div id="prCalCard" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;background:linear-gradient(180deg,#fffdf7 0%,#fef3c7 100%);border:3px solid #92400e;border-radius:24px;padding:18px;box-shadow:0 18px 42px rgba(0,0,0,0.38);font-family:\'Trebuchet MS\',sans-serif;color:#2d1606;">' +
+            // STEP 1: EASY MULTIPLICATION GATE
+            '<div id="prCalMathPane">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+                '<div style="font-size:17px;font-weight:900;color:#451a03;">&#128274; Grown-Up Sensor Calibration</div>' +
+                '<button type="button" id="prCalCloseBtn1" style="border:none;background:#fde68a;color:#78350f;font-weight:900;font-size:15px;width:32px;height:32px;border-radius:999px;cursor:pointer;">&#10005;</button>' +
+              '</div>' +
+              '<p style="margin:0 0 12px;font-size:13px;color:#78350f;font-weight:700;">Quick multiplication check to unlock phone sensor tuning:</p>' +
+              '<div id="prCalMathPrompt" style="font-size:26px;font-weight:900;text-align:center;padding:12px;background:#fff;border:2px solid #d97706;border-radius:16px;color:#451a03;margin-bottom:12px;">3 &times; 4 = ?</div>' +
+              '<div id="prCalMathChoices" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;"></div>' +
+              '<div id="prCalMathMsg" style="min-height:18px;margin-top:8px;text-align:center;font-size:12.5px;font-weight:800;color:#b91c1c;"></div>' +
+            '</div>' +
+
+            // STEP 2: LIVE CALIBRATION SLIDERS + ROLLING BALL & SOUND/MOTION BARS
+            '<div id="prCalSlidersPane" class="hidden">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+                '<div style="font-size:17px;font-weight:900;color:#451a03;">&#9881;&#65039; Phone Sensor Calibration</div>' +
+                '<button type="button" id="prCalCloseBtn2" style="border:none;background:#fde68a;color:#78350f;font-weight:900;font-size:15px;width:32px;height:32px;border-radius:999px;cursor:pointer;">&#10005;</button>' +
+              '</div>' +
+              '<p style="margin:0 0 10px;font-size:12px;color:#78350f;font-weight:700;line-height:1.35;">Adjust sensitivity for this device and test right beside each slider. Green line = trigger point.</p>' +
+              '<button type="button" id="prCalEnableAllBtn" style="width:100%;margin-bottom:12px;padding:8px 12px;border-radius:12px;border:2px solid #15803d;background:#dcfce7;color:#14532d;font-size:12.5px;font-weight:900;cursor:pointer;">&#128267; Turn On Mic, Tilt &amp; Camera to Test Live</button>' +
+
+              // 1. TILT + LIVE ROLLING BALL
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:10px;">' +
+                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
+                  '<span>1. Tilt Balance Sensitivity</span><span id="prCalTiltVal">1.00x</span>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;gap:10px;">' +
+                  '<input id="prCalTiltRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#d97706;" />' +
+                  '<div style="width:132px;height:30px;border-radius:999px;background:#fef3c7;border:2px solid #b45309;position:relative;overflow:hidden;flex-shrink:0;" title="Live rolling tilt ball">' +
+                    '<div style="position:absolute;left:50%;top:3px;bottom:3px;width:2px;background:rgba(146,64,14,0.35);transform:translateX(-50%);"></div>' +
+                    '<div id="prCalTiltBall" style="position:absolute;top:4px;left:55px;width:18px;height:18px;border-radius:999px;background:radial-gradient(circle at 35% 30%,#fde047,#d97706);border:2px solid #451a03;"></div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              // 2. BLOW & SOUND + LIVE EFFECTIVENESS BAR
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:10px;">' +
+                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
+                  '<span>2. Blow &amp; Sound (Mic)</span><span id="prCalBlowVal">1.00x</span>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;gap:10px;">' +
+                  '<input id="prCalBlowRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#0284c7;" />' +
+                  '<div style="width:132px;height:24px;border-radius:999px;background:#e0f2fe;border:2px solid #0369a1;position:relative;overflow:hidden;flex-shrink:0;" title="Live blow & sound effectiveness">' +
+                    '<div id="prCalBlowBar" style="height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#22c55e);"></div>' +
+                    '<div style="position:absolute;left:35%;top:0;bottom:0;width:2.5px;background:#15803d;"></div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              // 3. FLOOR STEP & MOTION + LIVE BOUNCE BAR
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:10px;">' +
+                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
+                  '<span>3. Floor Stomp &amp; Step Motion</span><span id="prCalMotionVal">1.00x</span>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;gap:10px;">' +
+                  '<input id="prCalMotionRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#16a34a;" />' +
+                  '<div style="width:132px;height:24px;border-radius:999px;background:#dcfce7;border:2px solid #15803d;position:relative;overflow:hidden;flex-shrink:0;" title="Live floor step & motion effectiveness">' +
+                    '<div id="prCalMotionBar" style="height:100%;width:0%;background:linear-gradient(90deg,#4ade80,#eab308);"></div>' +
+                    '<div style="position:absolute;left:42%;top:0;bottom:0;width:2.5px;background:#15803d;"></div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              // 4. CAMERA RUN/JUMP MOTION + LIVE BAR
+              '<div style="background:#fff;border:2px solid #e5c07b;border-radius:16px;padding:11px;margin-bottom:12px;">' +
+                '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;margin-bottom:6px;">' +
+                  '<span>4. Camera Run &amp; Jump</span><span id="prCalCamVal">1.00x</span>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;gap:10px;">' +
+                  '<input id="prCalCamRange" type="range" min="0.45" max="2.20" step="0.05" value="1.00" style="flex:1;accent-color:#ea580c;" />' +
+                  '<div style="width:132px;height:24px;border-radius:999px;background:#ffedd5;border:2px solid #c2410c;position:relative;overflow:hidden;flex-shrink:0;" title="Live camera motion effectiveness">' +
+                    '<div id="prCalCamBar" style="height:100%;width:0%;background:linear-gradient(90deg,#fb923c,#22c55e);"></div>' +
+                    '<div style="position:absolute;left:32%;top:0;bottom:0;width:2.5px;background:#15803d;"></div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              '<div style="display:flex;justify-content:space-between;gap:8px;">' +
+                '<button type="button" id="prCalResetBtn" style="padding:9px 14px;border-radius:12px;border:2px solid #b45309;background:#fff;color:#78350f;font-size:12.5px;font-weight:900;cursor:pointer;">Reset 1.0x Defaults</button>' +
+                '<button type="button" id="prCalDoneBtn" style="padding:9px 18px;border-radius:12px;border:none;background:#15803d;color:#fff;font-size:13px;font-weight:900;cursor:pointer;">Save &amp; Done</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        overlay.style.display = "none";
+        document.body.appendChild(overlay);
+
+        let holdRaf = 0;
+        let holdStartAt = 0;
+        let isHolding = false;
+        let liveMeterRaf = 0;
+        let ballPos = 0;
+        let ballVel = 0;
+
+        function cancelHold() {
+          isHolding = false;
+          if (holdRaf) { cancelAnimationFrame(holdRaf); holdRaf = 0; }
+          if (holdFill) holdFill.style.width = "0%";
+        }
+
+        function openMathGate() {
+          cancelHold();
+          playMarimba(6, 0, 0.22);
+          const a = [2, 3, 4, 5][Math.floor(Math.random() * 4)];
+          const b = [2, 3, 4, 5, 6][Math.floor(Math.random() * 5)];
+          const ans = a * b;
+          const opts = [ans];
+          while (opts.length < 4) {
+            const cand = ans + ([-4, -3, -2, 2, 3, 4, 5][Math.floor(Math.random() * 7)]);
+            if (cand > 1 && opts.indexOf(cand) === -1) opts.push(cand);
+          }
+          opts.sort(function (x, y) { return x - y; });
+
+          document.getElementById("prCalMathPane").classList.remove("hidden");
+          document.getElementById("prCalSlidersPane").classList.add("hidden");
+          document.getElementById("prCalMathPrompt").innerHTML = a + " &times; " + b + " = ?";
+          document.getElementById("prCalMathMsg").textContent = "";
+          const chMount = document.getElementById("prCalMathChoices");
+          chMount.innerHTML = "";
+          opts.forEach(function (val) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = String(val);
+            btn.style.cssText = "padding:11px 0;border-radius:12px;border:2px solid #b45309;background:#fffbeb;color:#451a03;font-size:18px;font-weight:900;cursor:pointer;";
+            btn.addEventListener("click", function () {
+              if (val === ans) {
+                playMarimba(7, 0, 0.25);
+                openCalibrationSliders();
+              } else {
+                playWoodClack(0.75);
+                document.getElementById("prCalMathMsg").textContent = "Try again!";
+              }
+            });
+            chMount.appendChild(btn);
+          });
+          overlay.classList.remove("hidden");
+          overlay.style.display = "flex";
+        }
+
+        function syncSlidersFromCal() {
+          const map = [
+            ["tilt", "prCalTiltRange", "prCalTiltVal"],
+            ["blow", "prCalBlowRange", "prCalBlowVal"],
+            ["motion", "prCalMotionRange", "prCalMotionVal"],
+            ["cam", "prCalCamRange", "prCalCamVal"]
+          ];
+          map.forEach(function (row) {
+            const k = row[0], rId = row[1], vId = row[2];
+            const val = Number(SensorCal[k] || 1.0);
+            const rEl = document.getElementById(rId);
+            const vEl = document.getElementById(vId);
+            if (rEl) rEl.value = val.toFixed(2);
+            if (vEl) vEl.textContent = val.toFixed(2) + "x";
+          });
+        }
+
+        function startLiveCalibrationMeters() {
+          if (liveMeterRaf) cancelAnimationFrame(liveMeterRaf);
+          const tick = function () {
+            if (overlay.style.display === "none") return;
+            // 1. Live rolling tilt ball
+            const tx = getEffTiltX();
+            ballVel = ballVel * 0.84 + tx * 0.16;
+            ballPos = clamp(ballPos + ballVel * 0.12, -1, 1);
+            if (Math.abs(tx) < 0.02) ballPos *= 0.92;
+            const ballEl = document.getElementById("prCalTiltBall");
+            if (ballEl) {
+              const px = 55 + ballPos * 49;
+              ballEl.style.left = Math.round(px) + "px";
+            }
+            // 2. Live Blow / Sound bar
+            const blowVal = Math.max(getEffBlow(), getEffMicVol() * 0.85);
+            const blowBar = document.getElementById("prCalBlowBar");
+            if (blowBar) blowBar.style.width = Math.round(clamp(blowVal, 0, 1) * 100) + "%";
+
+            // 3. Live Motion / Stomp bar
+            Sensors._liveCalMotionPeak = Math.max(0, (Sensors._liveCalMotionPeak || 0) - 0.025);
+            const motVal = Math.max(Sensors._liveCalMotionPeak || 0, Sensors.floorStompPulse || 0, Sensors.walkStepPulse || 0);
+            const motBar = document.getElementById("prCalMotionBar");
+            if (motBar) motBar.style.width = Math.round(clamp(motVal, 0, 1) * 100) + "%";
+
+            // 4. Live Camera motion bar
+            const camVal = Sensors.camActive ? clamp(Sensors.motionLevel || 0, 0, 1) : 0;
+            const camBar = document.getElementById("prCalCamBar");
+            if (camBar) camBar.style.width = Math.round(camVal * 100) + "%";
+
+            liveMeterRaf = requestAnimationFrame(tick);
+          };
+          liveMeterRaf = requestAnimationFrame(tick);
+        }
+
+        function openCalibrationSliders() {
+          document.getElementById("prCalMathPane").classList.add("hidden");
+          document.getElementById("prCalSlidersPane").classList.remove("hidden");
+          syncSlidersFromCal();
+          Sensors.baseBeta = null; // Re-zero vertical resting angle on calibration open!
+          startLiveCalibrationMeters();
+        }
+
+        function closeCalModal() {
+          overlay.style.display = "none";
+          overlay.classList.add("hidden");
+          if (liveMeterRaf) { cancelAnimationFrame(liveMeterRaf); liveMeterRaf = 0; }
+        }
+
+        holdBtn.addEventListener("pointerdown", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          isHolding = true;
+          holdStartAt = performance.now();
+          const stepHold = function (now) {
+            if (!isHolding) return;
+            const pct = clamp(((now - holdStartAt) / 3000) * 100, 0, 100);
+            if (holdFill) holdFill.style.width = pct.toFixed(1) + "%";
+            if (now - holdStartAt >= 3000) {
+              openMathGate();
+              return;
+            }
+            holdRaf = requestAnimationFrame(stepHold);
+          };
+          holdRaf = requestAnimationFrame(stepHold);
+        });
+        ["pointerup", "pointercancel", "pointerleave"].forEach(function (evName) {
+          holdBtn.addEventListener(evName, cancelHold);
+        });
+
+        [["tilt", "prCalTiltRange", "prCalTiltVal"], ["blow", "prCalBlowRange", "prCalBlowVal"], ["motion", "prCalMotionRange", "prCalMotionVal"], ["cam", "prCalCamRange", "prCalCamVal"]].forEach(function (row) {
+          const k = row[0], rId = row[1], vId = row[2];
+          const rEl = document.getElementById(rId);
+          if (rEl) {
+            rEl.addEventListener("input", function () {
+              SensorCal[k] = clamp( parseFloat(rEl.value) || 1.0, 0.40, 2.25 );
+              saveSensorCal();
+              const vEl = document.getElementById(vId);
+              if (vEl) vEl.textContent = SensorCal[k].toFixed(2) + "x";
+            });
+          }
+        });
+
+        document.getElementById("prCalEnableAllBtn").addEventListener("click", function () {
+          requestGyroPermissionIfNeeded(true);
+          ensureMicSensor(false);
+          ensureCameraSensor("user", false);
+        });
+        document.getElementById("prCalResetBtn").addEventListener("click", function () {
+          SensorCal.tilt = 1.0;
+          SensorCal.blow = 1.0;
+          SensorCal.motion = 1.0;
+          SensorCal.cam = 1.0;
+          Sensors.baseBeta = null;
+          saveSensorCal();
+          syncSlidersFromCal();
+          playMarimba(4, 0, 0.22);
+        });
+        document.getElementById("prCalCloseBtn1").addEventListener("click", closeCalModal);
+        document.getElementById("prCalCloseBtn2").addEventListener("click", closeCalModal);
+        document.getElementById("prCalDoneBtn").addEventListener("click", closeCalModal);
+      })();
 
       window.__playRugApp.TourEngine = TourEngine;
 

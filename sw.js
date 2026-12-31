@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v60-3photo-teddy-era-xylophone";
+const CACHE_NAME = "playrug-pwa-v61-still-fireflies-calibration-track";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
