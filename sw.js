@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v63-parent-coppa-privacy-link";
+const CACHE_NAME = "playrug-pwa-v64-clean-onetime-permissions";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
