@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v62-per-sensor-calibration-permissions";
+const CACHE_NAME = "playrug-pwa-v63-parent-coppa-privacy-link";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
