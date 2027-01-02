@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v64-clean-onetime-permissions";
+const CACHE_NAME = "playrug-pwa-v67-iphone-mic-loudspeaker-fix";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

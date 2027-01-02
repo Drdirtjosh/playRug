@@ -4159,13 +4159,13 @@
       <div class="orbie-studio-wrap">
         <div class="orb-color-row" id="orbColorSwatches"></div>
         <div class="part-tabs" id="orbPartTabs">
-          <button class="part-tab-btn is-active" data-part="eyes" type="button">&#128064; Eyes (1 Line)</button>
+          <button class="part-tab-btn is-active" data-part="eyes" type="button">&#128064; Eyes (2 Lines)</button>
           <button class="part-tab-btn" data-part="nose" type="button">&#128067; Nose (1 Line)</button>
           <button class="part-tab-btn" data-part="mouth" type="button">&#128068; Mouth (1 Line)</button>
         </div>
         <canvas id="orbieEditorCanvas" width="360" height="360"></canvas>
-        <div style="font-size:13px;font-weight:700;color:#6b421b;text-align:center;">
-          Draw 1 black line inside the dotted box — drawing again swaps that line!
+        <div id="orbDrawPartHint" style="font-size:13px;font-weight:700;color:#6b421b;text-align:center;">
+          Draw up to 2 eye lines inside the dotted box — redrawing a side swaps that eye!
         </div>
         <div style="display:flex;gap:10px;width:100%;justify-content:space-between;">
           <button id="resetOrbieFaceBtn" class="warm-sec-btn" type="button">&#8634; Classic Smile</button>
@@ -4759,21 +4759,52 @@
         return pts;
       }
 
+      const FACE_PART_BOXES = {
+        eyes:  { x: -56, y: -38, w: 112, h: 34, maxLen: 175 },
+        nose:  { x: -24, y: -12, w: 48,  h: 28, maxLen: 175 },
+        mouth: { x: -48, y: 10,  w: 96,  h: 42, maxLen: 220 } // +25% mouth line budget (175 * 1.25 = 218.75 -> 220)
+      };
+
+      function clampOrbPtToPartBox(pt, partName, strokeRadius) {
+        const b = FACE_PART_BOXES[partName] || FACE_PART_BOXES.mouth;
+        const pad = typeof strokeRadius === "number" ? strokeRadius : 3.5;
+        return [
+          clamp(pt[0], b.x + pad, b.x + b.w - pad),
+          clamp(pt[1], b.y + pad, b.y + b.h - pad)
+        ];
+      }
+
+      function sanitizeSavedOrbFaceBoxes(faceObj) {
+        if (!faceObj || !faceObj.layers) return faceObj;
+        ["eyes", "nose", "mouth"].forEach(function (part) {
+          const arr = faceObj.layers[part];
+          if (!Array.isArray(arr)) return;
+          arr.forEach(function (st) {
+            if (!st || st.isPreset || st.fill || st.color === "#ffffff" || !Array.isArray(st.pts)) return;
+            const pad = Math.max(2.5, ((Number(st.size) || 6.8) * 0.5) + 0.1);
+            st.pts = st.pts.map(function (p) {
+              return Array.isArray(p) && p.length >= 2 ? clampOrbPtToPartBox(p, part, pad) : p;
+            });
+          });
+        });
+        return faceObj;
+      }
+
       function createDefaultOrbieFace() {
         return {
           orbColor: "ocean",
           layers: {
             eyes: [
-              { color: "#141414", size: 7.4, pts: arcPoints(-25, -16, 6.6, 8.8, 0, Math.PI * 2, 18), fill: true },
-              { color: "#141414", size: 7.4, pts: arcPoints(25, -16, 6.6, 8.8, 0, Math.PI * 2, 18), fill: true },
-              { color: "#ffffff", size: 4.4, pts: [[-27.4, -19.5], [-26.9, -19.2]] },
-              { color: "#ffffff", size: 4.4, pts: [[22.6, -19.5], [23.1, -19.2]] }
+              { color: "#141414", size: 7.4, pts: arcPoints(-25, -16, 6.6, 8.8, 0, Math.PI * 2, 18), fill: true, isPreset: true },
+              { color: "#141414", size: 7.4, pts: arcPoints(25, -16, 6.6, 8.8, 0, Math.PI * 2, 18), fill: true, isPreset: true },
+              { color: "#ffffff", size: 4.4, pts: [[-27.4, -19.5], [-26.9, -19.2]], isPreset: true },
+              { color: "#ffffff", size: 4.4, pts: [[22.6, -19.5], [23.1, -19.2]], isPreset: true }
             ],
             nose: [
-              { color: "#141414", size: 5.2, pts: arcPoints(0, 2, 5.2, 4.2, 0.08 * Math.PI, 0.92 * Math.PI, 10) }
+              { color: "#141414", size: 5.2, pts: arcPoints(0, 2, 5.2, 4.2, 0.08 * Math.PI, 0.92 * Math.PI, 10), isPreset: true }
             ],
             mouth: [
-              { color: "#141414", size: 7.0, pts: arcPoints(0, 14, 27, 20, 0.13 * Math.PI, 0.87 * Math.PI, 20) }
+              { color: "#141414", size: 7.0, pts: arcPoints(0, 14, 27, 20, 0.13 * Math.PI, 0.87 * Math.PI, 20), isPreset: true }
             ]
           }
         };
@@ -4893,7 +4924,7 @@
           }
           if (typeof p.starsCycle === "number") state.starsCycle = p.starsCycle % 5;
           if (typeof p.totalStars === "number") state.totalStars = p.totalStars;
-          if (p.orbFace && p.orbFace.layers) state.orbFace = p.orbFace;
+          if (p.orbFace && p.orbFace.layers) state.orbFace = sanitizeSavedOrbFaceBoxes(p.orbFace);
           if (p.readerMode === "orbie" || p.readerMode === "self") state.readerMode = p.readerMode;
           if (p.booksRead && typeof p.booksRead === "object") state.booksRead = p.booksRead;
           if (p.toyPos && !p.toyPos.music) p.toyPos = null;
@@ -5292,20 +5323,80 @@
       let silentUnlockAudio = null;
       let speechRecEarActive = false;
       let needsPostSpeechGestureRebuild = false;
+      let needsLoudspeakerForce = false;
+      let lastForcedPlaybackAt = 0;
+      let lastMicStartGuardUntil = 0;
+      let serverSttActive = false;
 
-      function rebuildSharedSpeakerContextNow() {
+      function isAnySpeechCurrentlyPlaying() {
+        const mainSpeaking = Boolean((typeof puppet !== "undefined" && puppet && puppet.speaking) || activeSpeechBufSrc);
+        const frSpeaking = Boolean(window.__prIsFirstReadersSpeaking && window.__prIsFirstReadersSpeaking());
+        return mainSpeaking || frSpeaking;
+      }
+
+      window.__prMarkMicStarting = function (ms) {
+        lastMicStartGuardUntil = performance.now() + (ms || 600);
+        needsLoudspeakerForce = true;
+      };
+
+      window.__prIsAnyMicOrEarActive = function () {
+        return Boolean(
+          speechRecEarActive ||
+          serverSttActive ||
+          (typeof puppet !== "undefined" && puppet && puppet.listening) ||
+          (typeof activeSR !== "undefined" && activeSR) ||
+          (typeof Sensors !== "undefined" && Sensors && (Sensors.micActive || Boolean(Sensors.micPendingPromise))) ||
+          (performance.now() < lastMicStartGuardUntil)
+        );
+      };
+
+      function forceLoudspeakerPlaybackSessionNow(forceCycle) {
         if (typeof document !== "undefined" && document.hidden) return;
-        if (speechRecEarActive) return;
-        // Force iOS native AVAudioSession out of PlayAndRecord/VoiceChat earpiece mode back to Playback loudspeaker
+        if (window.__prIsAnyMicOrEarActive()) return;
+        const now = performance.now();
+        const shouldCycle = Boolean(forceCycle || needsLoudspeakerForce || (now - lastForcedPlaybackAt > 1200));
         try {
-          const wantPlay = !(typeof Sensors !== "undefined" && Sensors && Sensors.micActive);
-          if (wantPlay && navigator.audioSession) {
-            try { navigator.audioSession.type = "ambient"; } catch (_asA) {}
-            try { navigator.audioSession.type = "playback"; } catch (_asP) {}
+          if (navigator.audioSession) {
+            if (shouldCycle) {
+              // WebKit DOMAudioSession caches m_type! After webkitSpeechRecognition or getUserMedia,
+              // native AVAudioSession is in PlayAndRecord (earpiece receiver on iPhone) while m_type
+              // may still read "playback". Cycling "ambient" -> "playback" forces WebKit to re-apply
+              // AVAudioSessionCategoryPlayback (100% bottom loudspeaker)!
+              try { navigator.audioSession.type = "ambient"; } catch (_asA) {}
+            }
+            if (navigator.audioSession.type !== "playback") {
+              navigator.audioSession.type = "playback";
+            }
+          }
+          if (shouldCycle) {
+            needsLoudspeakerForce = false;
+            lastForcedPlaybackAt = now;
           }
         } catch (_asErr) {}
 
-        // Close earpiece-tainted AudioContext so iOS binds the new AudioContext to the bottom media speaker
+        if (sharedAC && (sharedAC.state === "suspended" || sharedAC.state === "interrupted")) {
+          try { sharedAC.resume().catch(function () {}); } catch (_acRes) {}
+        }
+        if (shouldCycle && silentUnlockAudio && !isAnySpeechCurrentlyPlaying()) {
+          try {
+            silentUnlockAudio.currentTime = 0;
+            const p = silentUnlockAudio.play();
+            if (p && p.catch) p.catch(function () {});
+          } catch (_suKick) {}
+        }
+      }
+      window.__prForceLoudspeakerPlaybackSessionNow = forceLoudspeakerPlaybackSessionNow;
+
+      function rebuildSharedSpeakerContextNow() {
+        if (typeof document !== "undefined" && document.hidden) return;
+        if (window.__prIsAnyMicOrEarActive()) return;
+        if (isAnySpeechCurrentlyPlaying()) {
+          forceLoudspeakerPlaybackSessionNow(true);
+          return;
+        }
+        forceLoudspeakerPlaybackSessionNow(true);
+
+        // Only called inside a real user gesture when idle: refresh earpiece-tainted AudioContext cleanly
         if (sharedAC) {
           const staleAC = sharedAC;
           sharedAC = null;
@@ -5320,6 +5411,7 @@
         }
         iosUnlocked = false;
         unlockAudioNow();
+        window.__playRugSharedAC = sharedAC;
         try {
           if (silentUnlockAudio) {
             silentUnlockAudio.currentTime = 0;
@@ -5332,23 +5424,26 @@
       window.__prSetSpeechRecEarActive = function (on) {
         speechRecEarActive = Boolean(on);
         if (speechRecEarActive) {
+          needsLoudspeakerForce = true;
           needsPostSpeechGestureRebuild = true;
         }
       };
 
       window.__prRecoverSpeakerAfterSpeechRec = function () {
         speechRecEarActive = false;
+        needsLoudspeakerForce = true;
         needsPostSpeechGestureRebuild = true;
+        // Never close sharedAC inside a non-gesture setTimeout (which suspends AudioContext on iOS
+        // and leaves First Readers pointing to a closed AudioContext)! Instead, immediately cycle
+        // AVAudioSession back to MediaPlayback loudspeaker at 0ms, 110ms, and 280ms (after iOS
+        // SFSpeechRecognizer's async XPC teardown finishes) and rebuild sharedAC only on next touch!
+        forceLoudspeakerPlaybackSessionNow(true);
         setTimeout(function () {
-          if (!speechRecEarActive) rebuildSharedSpeakerContextNow();
-        }, 95);
+          if (!window.__prIsAnyMicOrEarActive()) forceLoudspeakerPlaybackSessionNow(true);
+        }, 110);
         setTimeout(function () {
-          if (!speechRecEarActive && (!sharedAC || sharedAC.state !== "running")) {
-            unlockAudioNow();
-          } else if (!speechRecEarActive && navigator.audioSession) {
-            try { navigator.audioSession.type = "playback"; } catch (_p2) {}
-          }
-        }, 265);
+          if (!window.__prIsAnyMicOrEarActive()) forceLoudspeakerPlaybackSessionNow(true);
+        }, 280);
       };
 
       function buildSilentWavDataUri() {
@@ -5369,22 +5464,31 @@
 
       function unlockAudioNow(ev) {
         if (typeof document !== "undefined" && document.hidden) return;
-        const isUserGesture = Boolean(ev && ev.type);
-        if (isUserGesture && needsPostSpeechGestureRebuild && !speechRecEarActive) {
+        const micBusyNow = window.__prIsAnyMicOrEarActive();
+        const evType = (ev && ev.type) || "";
+        const isStartGesture = (evType === "pointerdown" || evType === "touchstart");
+        if (isStartGesture && needsPostSpeechGestureRebuild && !micBusyNow && !isAnySpeechCurrentlyPlaying()) {
           needsPostSpeechGestureRebuild = false;
           rebuildSharedSpeakerContextNow();
           return;
         }
-        try {
-          const wantAudioType = (speechRecEarActive || (typeof Sensors !== "undefined" && Sensors && Sensors.micActive)) ? "play-and-record" : "playback";
-          if (navigator.audioSession) {
-            if (wantAudioType === "playback" && navigator.audioSession.type !== "playback") {
-              navigator.audioSession.type = "playback";
-            } else if (wantAudioType !== "playback" && navigator.audioSession.type !== wantAudioType) {
-              navigator.audioSession.type = wantAudioType;
-            }
+        // CRITICAL iPhone Guard: Never touch navigator.audioSession or silentUnlockAudio during
+        // trailing touchend/pointerup/click events right after SpeechRecognition or getUserMedia starts!
+        if (micBusyNow) {
+          if (typeof Sensors !== "undefined" && Sensors && Sensors.micActive && !speechRecEarActive && !(typeof puppet !== "undefined" && puppet && puppet.listening)) {
+            try {
+              if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") {
+                navigator.audioSession.type = "play-and-record";
+              }
+            } catch (_eMic) {}
           }
-        } catch (_e) {}
+          if (sharedAC && sharedAC.state === "suspended") {
+            try { sharedAC.resume(); } catch (_eMicR) {}
+          }
+          window.__playRugSharedAC = sharedAC;
+          return;
+        }
+        forceLoudspeakerPlaybackSessionNow(false);
         if (!sharedAC) {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (AC) {
@@ -6185,7 +6289,11 @@
           ctx.lineJoin = "round";
           ctx.beginPath();
           ctx.moveTo(st.pts[0][0], st.pts[0][1]);
-          for (let i = 1; i < st.pts.length; i++) ctx.lineTo(st.pts[i][0], st.pts[i][1]);
+          if (st.pts.length === 1 && !st.fill) {
+            ctx.lineTo(st.pts[0][0] + 0.05, st.pts[0][1]);
+          } else {
+            for (let i = 1; i < st.pts.length; i++) ctx.lineTo(st.pts[i][0], st.pts[i][1]);
+          }
           if (st.fill) { ctx.closePath(); ctx.fill(); }
           else ctx.stroke();
           ctx.restore();
@@ -6652,9 +6760,18 @@
           ctx.setLineDash([5, 5]);
           ctx.lineWidth = 2;
           ctx.strokeStyle = "rgba(255,255,255,0.78)";
-          if (options.guideLayer === "eyes") ctx.strokeRect(-56, -38, 112, 34);
-          else if (options.guideLayer === "nose") ctx.strokeRect(-24, -12, 48, 28);
-          else if (options.guideLayer === "mouth") ctx.strokeRect(-48, 10, 96, 42);
+          if (options.guideLayer === "eyes") {
+            ctx.strokeRect(-56, -38, 112, 34);
+            ctx.strokeStyle = "rgba(255,255,255,0.42)";
+            ctx.beginPath();
+            ctx.moveTo(0, -36);
+            ctx.lineTo(0, -6);
+            ctx.stroke();
+          } else if (options.guideLayer === "nose") {
+            ctx.strokeRect(-24, -12, 48, 28);
+          } else if (options.guideLayer === "mouth") {
+            ctx.strokeRect(-48, 10, 96, 42);
+          }
           ctx.restore();
         }
 
@@ -6682,6 +6799,9 @@
           ctx.translate(gx, -16 + gy);
           ctx.scale(1 + blink * 0.08, lerp(emo === "surprised" ? 1.22 : 1.0, 0.08, blink));
           ctx.translate(0, 16);
+          ctx.beginPath();
+          ctx.rect(FACE_PART_BOXES.eyes.x, FACE_PART_BOXES.eyes.y, FACE_PART_BOXES.eyes.w, FACE_PART_BOXES.eyes.h);
+          ctx.clip();
           paintStrokeList(ctx, face.layers.eyes);
           ctx.restore();
 
@@ -6706,6 +6826,9 @@
         }
         ctx.save();
         ctx.translate(gx * 0.25, sniffLift);
+        ctx.beginPath();
+        ctx.rect(FACE_PART_BOXES.nose.x, FACE_PART_BOXES.nose.y, FACE_PART_BOXES.nose.w, FACE_PART_BOXES.nose.h);
+        ctx.clip();
         paintStrokeList(ctx, face.layers.nose);
         ctx.restore();
 
@@ -6718,7 +6841,12 @@
           ctx.beginPath(); ctx.arc(0, 38, 18, Math.PI * 1.18, Math.PI * 1.82); ctx.stroke();
           ctx.restore();
         } else if (emo === "silly" && jaw < 0.15) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(FACE_PART_BOXES.mouth.x, FACE_PART_BOXES.mouth.y, FACE_PART_BOXES.mouth.w, FACE_PART_BOXES.mouth.h);
+          ctx.clip();
           paintStrokeList(ctx, face.layers.mouth);
+          ctx.restore();
           ctx.fillStyle = "#fb7185";
           ctx.strokeStyle = "#13231a";
           ctx.lineWidth = 3.2;
@@ -6728,6 +6856,10 @@
         } else {
           ctx.save();
           ctx.translate(gx * 0.18, 0);
+          ctx.beginPath();
+          const extraSpeechDrop = freeze ? 0 : Math.round(jaw * 16);
+          ctx.rect(FACE_PART_BOXES.mouth.x, FACE_PART_BOXES.mouth.y, FACE_PART_BOXES.mouth.w, FACE_PART_BOXES.mouth.h + extraSpeechDrop);
+          ctx.clip();
           renderKidsDeskOrganicMouth(ctx, face.layers.mouth, jaw, vRound, freeze);
           ctx.restore();
         }
@@ -7278,20 +7410,31 @@
         const spoken = o.rawSpoken ? cleanDisplay : normalizeOrbiePronunciation(cleanDisplay);
         const rate = o.rate || getAgeSpeechRate(words);
 
+        if (!window.__prIsAnyMicOrEarActive()) {
+          forceLoudspeakerPlaybackSessionNow(needsLoudspeakerForce);
+        }
+
         // 1. Official ElevenLabs Orbie Voice ("KCQ1wApH6YWfIiTbVTjf" via /api/tts)
         try {
           const bytes = await fetchOrbieNeuralAudio(spoken);
           if (mySeq !== speakSeq) return false;
           if (bytes) {
-            if (sharedAC && sharedAC.state === "suspended") {
-              try { await sharedAC.resume(); } catch (_r) {}
+            if (!window.__prIsAnyMicOrEarActive()) {
+              forceLoudspeakerPlaybackSessionNow(needsLoudspeakerForce);
+            }
+            if (sharedAC && (sharedAC.state === "suspended" || sharedAC.state === "interrupted")) {
+              try {
+                await Promise.race([
+                  sharedAC.resume().catch(function () {}),
+                  new Promise(function (r) { setTimeout(r, 150); })
+                ]);
+              } catch (_r) {}
             }
             const audioBuf = (sharedAC && sharedAC.state === "running")
               ? await decodeOrbieAudioBufferSerialized(bytes)
               : null;
             if (mySeq !== speakSeq) return false;
 
-            if (mySeq !== speakSeq) return false;
             if (audioBuf && sharedAC && sharedAC.state === "running") {
               // Ensure zero leftover audio source is still playing before starting this buffer!
               if (activeSpeechBufSrc) {
@@ -7310,16 +7453,15 @@
                 let settled = false;
                 let progTimer = null;
                 let safetyTid = null;
-                try {
-                  if (!(typeof Sensors !== "undefined" && Sensors && Sensors.micActive) && navigator.audioSession && navigator.audioSession.type !== "playback") {
-                    navigator.audioSession.type = "playback";
-                  }
-                } catch (_asPlay) {}
+                if (!window.__prIsAnyMicOrEarActive()) {
+                  forceLoudspeakerPlaybackSessionNow(false);
+                }
                 const srcNode = sharedAC.createBufferSource();
                 srcNode.buffer = audioBuf;
                 srcNode.playbackRate.value = effRate;
                 const voiceBoost = sharedAC.createGain();
-                voiceBoost.gain.value = 1.32;
+                const inMicSensorGame = Boolean(typeof Sensors !== "undefined" && Sensors && Sensors.micActive);
+                voiceBoost.gain.value = inMicSensorGame ? 1.85 : 1.32;
                 srcNode.connect(voiceBoost);
                 voiceBoost.connect(masterGain || sharedAC.destination);
                 activeSpeechBufSrc = srcNode;
@@ -7611,44 +7753,392 @@
         }
       }
 
-      // Non-Verbal AAC Picture Choice Bubbles + Optional Voice Command Listener
+      // Non-Verbal AAC Picture Choice Bubbles + Unified iPhone-Safe Voice Command Listener
       let activeSR = null;
       let aacHideTimer = null;
+      let orbieListenCloseTimer = null;
+      let orbieInterimSettleTimer = null;
+      let orbieListenSessionId = 0;
+      let serverSttMediaRec = null;
+      let serverSttStream = null;
+      let serverSttStopTimer = null;
+
+      const PLAYRUG_STT_ENDPOINTS = [
+        "https://kidsdesk.alongwithyou.app/api/kids/stt",
+        "https://thekidsdesk.cryptobotman.workers.dev/api/kids/stt"
+      ];
+      const PLAYRUG_STT_HINT = "paint, books, stories, outside, inside, activity room, moon, stars, rug, rocket, soup, bubbles, xylophone, piano, drums, sand, ladybug, cookies, seesaw, fox, rabbit, teddy bear, secret song, teach me how to play a song";
+
+      function prBlobToBase64(blob) {
+        return new Promise(function (resolve, reject) {
+          const rd = new FileReader();
+          rd.onloadend = function () { resolve(String(rd.result || "")); };
+          rd.onerror = reject;
+          rd.readAsDataURL(blob);
+        });
+      }
+
+      async function transcribeAudioBlobViaFamilyStt(blob, mimeType, hintText) {
+        if (!blob || blob.size < 380) return "";
+        let b64 = "";
+        try { b64 = await prBlobToBase64(blob); } catch (_bErr) { return ""; }
+        if (!b64) return "";
+        for (let i = 0; i < PLAYRUG_STT_ENDPOINTS.length; i++) {
+          const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+          const tid = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (_a) {} }, 4800) : 0;
+          try {
+            const resp = await fetch(PLAYRUG_STT_ENDPOINTS[i], {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                audioBase64: b64,
+                mimeType: mimeType || "audio/mp4",
+                hint: hintText || PLAYRUG_STT_HINT
+              }),
+              signal: ctrl ? ctrl.signal : undefined
+            });
+            if (tid) clearTimeout(tid);
+            if (resp && resp.ok) {
+              const data = await resp.json().catch(function () { return null; });
+              if (data && typeof data.transcript === "string") {
+                return data.transcript.trim();
+              }
+            }
+          } catch (_fErr) {
+            if (tid) clearTimeout(tid);
+          }
+        }
+        return "";
+      }
+      window.__prTranscribeAudioBlobViaFamilyStt = transcribeAudioBlobViaFamilyStt;
+
       function hideOrbieAacBar() {
         const bar = document.getElementById("orbieAacBar");
         if (bar) bar.classList.add("hidden");
         if (aacHideTimer) { clearTimeout(aacHideTimer); aacHideTimer = null; }
       }
+
       function showOrbieAacBar() {
         const bar = document.getElementById("orbieAacBar");
         if (!bar) return;
         bar.classList.remove("hidden");
         if (aacHideTimer) clearTimeout(aacHideTimer);
-        aacHideTimer = setTimeout(hideOrbieAacBar, 7500);
+        aacHideTimer = setTimeout(function () {
+          hideOrbieAacBar();
+          if (puppet.listening || activeSR || serverSttActive) {
+            stopOrbieVoiceCommandEar(false);
+          }
+        }, 8500);
       }
+
+      function teardownServerSttFallback() {
+        if (serverSttStopTimer) {
+          clearTimeout(serverSttStopTimer);
+          serverSttStopTimer = null;
+        }
+        if (serverSttMediaRec) {
+          const mr = serverSttMediaRec;
+          serverSttMediaRec = null;
+          try { mr.ondataavailable = null; mr.onstop = null; mr.onerror = null; } catch (_m0) {}
+          try { if (mr.state !== "inactive") mr.stop(); } catch (_m1) {}
+        }
+        if (serverSttStream) {
+          const st = serverSttStream;
+          serverSttStream = null;
+          try { st.getTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_s0) {}
+        }
+        serverSttActive = false;
+      }
+
+      function stopOrbieVoiceCommandEar(skipSpeakerRecovery) {
+        orbieListenSessionId++;
+        if (orbieListenCloseTimer) {
+          clearTimeout(orbieListenCloseTimer);
+          orbieListenCloseTimer = null;
+        }
+        if (orbieInterimSettleTimer) {
+          clearTimeout(orbieInterimSettleTimer);
+          orbieInterimSettleTimer = null;
+        }
+        const hadEar = Boolean(activeSR || serverSttActive || speechRecEarActive || (puppet && puppet.listening));
+        if (activeSR) {
+          const r = activeSR;
+          activeSR = null;
+          try { r.onresult = null; r.onerror = null; r.onend = null; } catch (_e0) {}
+          try { if (typeof r.abort === "function") r.abort(); } catch (_e1) {}
+          try { r.stop(); } catch (_e2) {}
+        }
+        teardownServerSttFallback();
+        if (window.__PR_SECRET_SONG__ && typeof window.__PR_SECRET_SONG__.stopSecretVoiceEar === "function") {
+          window.__PR_SECRET_SONG__.stopSecretVoiceEar(true);
+        }
+        if (puppet) puppet.listening = false;
+        lastMicStartGuardUntil = 0;
+
+        if (!skipSpeakerRecovery && hadEar) {
+          window.__prRecoverSpeakerAfterSpeechRec();
+        } else {
+          window.__prSetSpeechRecEarActive(false);
+        }
+        // If user tapped #miniOrbieBtn inside a Blow/Clap sensor game and stayed in that game, restore game mic sensor
+        if (typeof Sensors !== "undefined" && Sensors && state.mode === "game" && state.activeGameId) {
+          const gmNow = ALL_GAMES_BY_ID[state.activeGameId];
+          if (gmNow && (gmNow.sensor === "mic" || gmNow.id === "tumbling_coach_relay") && !Sensors.userMutedMic) {
+            setTimeout(function () {
+              if (!window.__prIsAnyMicOrEarActive() && state.mode === "game" && state.activeGameId === gmNow.id) {
+                syncHeldSensorsForCurrentContext();
+              }
+            }, 180);
+          }
+        }
+      }
+      window.__prStopOrbieVoiceCommandEar = stopOrbieVoiceCommandEar;
+
+      function dispatchOrbieSpokenCommand(rawTranscript) {
+        const cleaned = String(rawTranscript || "").replace(/\s+/g, " ").trim();
+        if (!cleaned) return false;
+        const lower = cleaned.toLowerCase().replace(/[^a-z0-9\s']/g, " ").replace(/\s+/g, " ").trim();
+        if (!lower) return false;
+
+        // Shut down mic & switch iOS AVAudioSession back to Playback loudspeaker BEFORE playing/speaking response!
+        stopOrbieVoiceCommandEar(false);
+        hideOrbieAacBar();
+
+        setTimeout(function () {
+          forceLoudspeakerPlaybackSessionNow(true);
+          // Priority 1: Secret Xylophone Song Teacher unlocks ("teach me how to play...", "secret song place", etc.)
+          if (window.__PR_SECRET_SONG__) {
+            if (typeof window.__PR_SECRET_SONG__.parseSecretSongUnlock === "function") {
+              const parsed = window.__PR_SECRET_SONG__.parseSecretSongUnlock(cleaned);
+              if (parsed && parsed.unlock) {
+                window.__PR_SECRET_SONG__.openSecretSongTeacher(parsed.songName || "");
+                return;
+              }
+            }
+            const secMatch = lower.match(/\b(?:secret song(?: place|s)?|secret music|song place|song teacher)\b(?:\s+(.+))?$/);
+            if (secMatch) {
+              const reqSong = (secMatch[1] || "").trim();
+              window.__PR_SECRET_SONG__.openSecretSongTeacher(reqSong);
+              return;
+            }
+          }
+          // Priority 2: Full Play Rug Voice Command Router (Worlds, Books, Character Lessons & All 65 Toys!)
+          routeVoiceCommand(lower);
+        }, 85);
+        return true;
+      }
+      window.__prDispatchOrbieSpokenCommand = dispatchOrbieSpokenCommand;
+
+      function startOrbieServerSttFallback(mySessionId) {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function" || typeof MediaRecorder === "undefined") {
+          stopOrbieVoiceCommandEar(false);
+          return;
+        }
+        window.__prMarkMicStarting(700);
+        window.__prSetSpeechRecEarActive(true);
+        serverSttActive = true;
+        puppet.listening = true;
+
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          if (mySessionId !== orbieListenSessionId || (typeof document !== "undefined" && document.hidden)) {
+            try { stream.getTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_s) {}
+            return;
+          }
+          serverSttStream = stream;
+          const mime = MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+              ? "audio/webm;codecs=opus"
+              : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : ""));
+          const chunks = [];
+          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          serverSttMediaRec = mr;
+          mr.ondataavailable = function (ev) {
+            if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+          };
+          mr.onstop = function () {
+            const actualMime = (mr && mr.mimeType) || mime || "audio/mp4";
+            if (serverSttStream) {
+              try { serverSttStream.getTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_st) {}
+              serverSttStream = null;
+            }
+            serverSttMediaRec = null;
+            serverSttActive = false;
+            if (mySessionId !== orbieListenSessionId) return;
+            puppet.listening = false;
+            window.__prRecoverSpeakerAfterSpeechRec();
+            const blob = new Blob(chunks, { type: actualMime });
+            transcribeAudioBlobViaFamilyStt(blob, actualMime, PLAYRUG_STT_HINT).then(function (txt) {
+              if (txt) dispatchOrbieSpokenCommand(txt);
+            });
+          };
+          mr.start(250);
+          serverSttStopTimer = setTimeout(function () {
+            if (mySessionId === orbieListenSessionId && serverSttMediaRec && serverSttMediaRec.state === "recording") {
+              try { serverSttMediaRec.stop(); } catch (_sp) {}
+            }
+          }, 3200);
+        }).catch(function () {
+          if (mySessionId === orbieListenSessionId) {
+            stopOrbieVoiceCommandEar(false);
+          }
+        });
+      }
+
+      function startOrbieVoiceCommandEar() {
+        stopOrbieVoiceCommandEar(true);
+        const mySessionId = ++orbieListenSessionId;
+
+        // Pause any held Blow/Clap getUserMedia stream so webkitSpeechRecognition gets exclusive iPhone mic hardware
+        if (typeof Sensors !== "undefined" && Sensors && hasLiveHeldTrack(Sensors.micStream, "audio")) {
+          try { Sensors.micStream.getAudioTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_ms0) {}
+          Sensors.micStream = null;
+          Sensors.micActive = false;
+        }
+
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          startOrbieServerSttFallback(mySessionId);
+          return;
+        }
+
+        window.__prMarkMicStarting(650);
+        window.__prSetSpeechRecEarActive(true);
+        puppet.listening = true;
+        const startedAt = performance.now();
+        let retriedOnce = false;
+        let latestTranscript = "";
+        let dispatched = false;
+
+        function launchNativeRec() {
+          if (mySessionId !== orbieListenSessionId || dispatched) return;
+          try {
+            const rec = new SR();
+            activeSR = rec;
+            window.__prMarkMicStarting(550);
+            window.__prSetSpeechRecEarActive(true);
+            puppet.listening = true;
+            rec.lang = "en-US";
+            rec.continuous = false;
+            rec.interimResults = true;
+            rec.maxAlternatives = 3;
+
+            rec.onresult = function (ev) {
+              if (mySessionId !== orbieListenSessionId || dispatched) return;
+              let bestFinal = "";
+              let bestInterim = "";
+              for (let i = 0; i < ev.results.length; i++) {
+                const res = ev.results[i];
+                for (let a = 0; a < res.length; a++) {
+                  const t = String((res[a] && res[a].transcript) || "").trim();
+                  if (!t) continue;
+                  if (window.__PR_SECRET_SONG__ && typeof window.__PR_SECRET_SONG__.parseSecretSongUnlock === "function") {
+                    const pSec = window.__PR_SECRET_SONG__.parseSecretSongUnlock(t);
+                    if (pSec && pSec.unlock && (res.isFinal || !pSec.songName)) {
+                      dispatched = true;
+                      dispatchOrbieSpokenCommand(t);
+                      return;
+                    }
+                  }
+                  if (a === 0) {
+                    if (res.isFinal) bestFinal = (bestFinal ? (bestFinal + " ") : "") + t;
+                    else bestInterim = (bestInterim ? (bestInterim + " ") : "") + t;
+                  }
+                }
+              }
+              if (bestFinal) {
+                dispatched = true;
+                dispatchOrbieSpokenCommand(bestFinal);
+                return;
+              }
+              if (bestInterim) {
+                latestTranscript = bestInterim;
+                if (orbieInterimSettleTimer) clearTimeout(orbieInterimSettleTimer);
+                orbieInterimSettleTimer = setTimeout(function () {
+                  if (mySessionId === orbieListenSessionId && !dispatched && latestTranscript) {
+                    dispatched = true;
+                    dispatchOrbieSpokenCommand(latestTranscript);
+                  }
+                }, 620);
+              }
+            };
+
+            rec.onerror = function (ev) {
+              if (mySessionId !== orbieListenSessionId || dispatched) return;
+              const code = String((ev && ev.error) || "").toLowerCase();
+              if (code === "service-not-allowed" || code === "language-not-supported") {
+                activeSR = null;
+                startOrbieServerSttFallback(mySessionId);
+                return;
+              }
+              if (code === "no-speech" && !retriedOnce && (performance.now() - startedAt < 2200)) {
+                retriedOnce = true;
+                activeSR = null;
+                setTimeout(launchNativeRec, 140);
+                return;
+              }
+              stopOrbieVoiceCommandEar(false);
+            };
+
+            rec.onend = function () {
+              if (activeSR === rec) activeSR = null;
+              if (mySessionId !== orbieListenSessionId || dispatched) return;
+              if (latestTranscript) {
+                dispatched = true;
+                dispatchOrbieSpokenCommand(latestTranscript);
+                return;
+              }
+              if (!retriedOnce && (performance.now() - startedAt < 1350) && !(typeof document !== "undefined" && document.hidden)) {
+                retriedOnce = true;
+                setTimeout(launchNativeRec, 140);
+                return;
+              }
+              stopOrbieVoiceCommandEar(false);
+            };
+
+            rec.start();
+          } catch (_srErr) {
+            activeSR = null;
+            startOrbieServerSttFallback(mySessionId);
+          }
+        }
+
+        launchNativeRec();
+        orbieListenCloseTimer = setTimeout(function () {
+          if (mySessionId !== orbieListenSessionId || dispatched) return;
+          if (latestTranscript) {
+            dispatched = true;
+            dispatchOrbieSpokenCommand(latestTranscript);
+          } else {
+            stopOrbieVoiceCommandEar(false);
+          }
+        }, 6400);
+      }
+
       function toggleOrbieTap() {
-        unlockAudioNow();
         // Inside Secret Xylophone Song Mode: tapping Orbie makes Orbie SING (or pauses singing)!
         if (window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active && state.mode === "game" && state.activeGameId === "music_xylophone") {
           hideOrbieAacBar();
+          stopOrbieVoiceCommandEar(false);
           window.__PR_SECRET_SONG__.toggleOrbieSing();
           return;
         }
-        if (window.__PR_SECRET_SONG__ && typeof window.__PR_SECRET_SONG__.armSecretVoiceEar === "function") {
-          window.__PR_SECRET_SONG__.armSecretVoiceEar();
-        }
         const bar = document.getElementById("orbieAacBar");
-        if (bar && !bar.classList.contains("hidden")) {
+        const barOpen = Boolean(bar && !bar.classList.contains("hidden"));
+        if (barOpen || puppet.listening || activeSR || serverSttActive) {
           hideOrbieAacBar();
-          puppet.listening = false;
+          stopOrbieVoiceCommandEar(false);
+          playWoodClack(0.96);
           return;
         }
+        // Stop any Orbie speech FIRST and do NOT speak "Tap a picture..." over the open microphone!
         if (puppet.speaking) {
           stopOrbieSpeech();
         }
+        unlockAudioNow();
+        playMarimba(5, 0, 0.14);
         showOrbieAacBar();
-        playMarimba(5, 0, 0.20);
-        speakOrbie("Tap a picture to pick where we play!");
+        startOrbieVoiceCommandEar();
       }
 
       // =====================================================================
@@ -8019,13 +8509,16 @@
         const gm = (state.mode === "game" && state.activeGameId) ? ALL_GAMES_BY_ID[state.activeGameId] : null;
         const gameWantsMic = Boolean(gm && (gm.sensor === "mic" || gm.id === "tumbling_coach_relay"));
         const gameWantsCam = Boolean(gm && (gm.sensor === "cam" || gm.id === "tumbling_coach_relay"));
-        const wantMicNow = !Sensors.userMutedMic && (gameWantsMic || Boolean(puppet && puppet.listening) || Boolean(Sensors.calibrationTestingMic));
+        const voiceRecognizerBusy = Boolean(speechRecEarActive || serverSttActive || activeSR || (puppet && puppet.listening));
+        const wantMicNow = !Sensors.userMutedMic && !voiceRecognizerBusy && (gameWantsMic || Boolean(Sensors.calibrationTestingMic));
         const wantCamNow = !Sensors.userMutedCam && (gameWantsCam || Boolean(Sensors.calibrationTestingCam));
 
         if (hasLiveHeldTrack(Sensors.micStream, "audio")) {
           if (wantMicNow) {
             Sensors.micStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
             Sensors.micActive = true;
+            needsLoudspeakerForce = true;
+            needsPostSpeechGestureRebuild = true;
             try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (_as1) {}
             if (Sensors.micAC && Sensors.micAC.state === "suspended") {
               try { Sensors.micAC.resume().catch(function () {}); } catch (_r1) {}
@@ -8035,7 +8528,7 @@
             }
           } else {
             // Stop idle mic tracks immediately so Dynamic Island orange mic indicator turns OFF on the Rug
-            // and never collides with webkitSpeechRecognition!
+            // and immediately cycle iOS AVAudioSession back to 100% MediaPlayback bottom loudspeaker!
             try { Sensors.micStream.getAudioTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_msStop) {}
             Sensors.micStream = null;
             Sensors.micActive = false;
@@ -8049,12 +8542,16 @@
             if (Sensors.micAC && Sensors.micAC.state === "running" && Sensors.micAC !== sharedAC) {
               try { Sensors.micAC.suspend().catch(function () {}); } catch (_s1) {}
             }
-            try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_as2) {}
+            if (!voiceRecognizerBusy) {
+              window.__prRecoverSpeakerAfterSpeechRec();
+            }
           }
         } else {
           Sensors.micActive = false;
           if (!wantMicNow) {
-            try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_as3) {}
+            if (!voiceRecognizerBusy) {
+              forceLoudspeakerPlaybackSessionNow(false);
+            }
           } else if (!Sensors.micPendingPromise && !Sensors.micBlockedByPolicy && window.__prPermStates && window.__prPermStates.microphone !== "denied") {
             let savedMicGrant = false;
             try { savedMicGrant = (localStorage.getItem("pr_mic_perm_granted_v1") === "1"); } catch (_sg) {}
@@ -8184,6 +8681,9 @@
                 // Immediately stop tracks so Dynamic Island orange mic dot turns right back OFF while on the Rug!
                 try { audioStream.getTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_st0) {}
                 syncHeldSensorsForCurrentContext();
+                if (typeof window.__prRecoverSpeakerAfterSpeechRec === "function") {
+                  window.__prRecoverSpeakerAfterSpeechRec();
+                }
               }
               return true;
             }).catch(function (err) {
@@ -8416,7 +8916,11 @@
         }
         if (Sensors.micPendingPromise) return Sensors.micPendingPromise;
 
+        if (typeof stopOrbieVoiceCommandEar === "function") stopOrbieVoiceCommandEar(true);
         stopOrbieSpeech();
+        window.__prMarkMicStarting(650);
+        needsLoudspeakerForce = true;
+        needsPostSpeechGestureRebuild = true;
         try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (_as0) {}
         const gumPromise = navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
@@ -31233,12 +31737,12 @@
       }
 
       function autoPrepareGameSensors(gm) {
-        if (gm && Sensors.releasedOutsideApp && !(typeof document !== "undefined" && document.hidden)) {
-          if ((gm.sensor === "mic" || gm.id === "tumbling_coach_relay") && !Sensors.userMutedMic) {
+        const inVideoStudio = Boolean(window.__KD_VIDEO_STUDIO_EMBED__ || (location.search && location.search.indexOf("videostudio=1") !== -1));
+        if (gm && !(typeof document !== "undefined" && document.hidden) && !inVideoStudio) {
+          if ((gm.sensor === "mic" || gm.id === "tumbling_coach_relay") && !Sensors.userMutedMic && !Sensors.micBlockedByPolicy) {
             Sensors.releasedOutsideApp = false;
             ensureMicSensor(false);
-          }
-          if ((gm.sensor === "cam" || gm.id === "tumbling_coach_relay") && !Sensors.userMutedCam) {
+          } else if (Sensors.releasedOutsideApp && (gm.sensor === "cam" || gm.id === "tumbling_coach_relay") && !Sensors.userMutedCam) {
             Sensors.releasedOutsideApp = false;
             const rear = gm.id === "color_spyglass" || gm.id === "flip_log" || gm.id === "house_soup";
             ensureCameraSensor(rear ? "environment" : "user", false);
@@ -31253,6 +31757,8 @@
       function openGameById(gameId) {
         const gm = ALL_GAMES_BY_ID[gameId];
         if (!gm) return;
+        hideOrbieAacBar();
+        if (typeof stopOrbieVoiceCommandEar === "function") stopOrbieVoiceCommandEar(false);
         const grpCheck = gm.groupId === 'moon_sky' ? 'moon_portal' : gm.groupId;
         if (typeof window.__prHubIsHidden === "function" && window.__prHubIsHidden(grpCheck)) return;
         if (typeof window.__hubHideOnItemMenu === 'function') window.__hubHideOnItemMenu();
@@ -31333,6 +31839,8 @@
       }
 
       function returnToRug() {
+        hideOrbieAacBar();
+        if (typeof stopOrbieVoiceCommandEar === "function") stopOrbieVoiceCommandEar(false);
         if (window.__PR_SECRET_SONG__ && window.__PR_SECRET_SONG__.active) {
           window.__PR_SECRET_SONG__.closeAndPretendNeverHappened(true);
         }
@@ -31361,46 +31869,105 @@
 
       function routeVoiceCommand(said) {
         if (!said) return;
-        if (/\b(window|outside|outdoor|nature|yard|garden)\b/.test(said)) {
+        const s = String(said).toLowerCase().trim();
+        if (!s) return;
+        if (/\b(window|outside|outdoor|outdoors|nature|yard|backyard|garden)\b/.test(s)) {
           returnToRug();
           if (state.rugWorld !== "outdoor") switchRugWorldThroughWindow();
           return;
         }
-        if (/\b(inside|indoor|playroom)\b/.test(said)) {
+        if (/\b(inside|indoor|indoors|playroom|nursery)\b/.test(s)) {
           returnToRug();
           if (state.rugWorld !== "indoor") switchRugWorldThroughWindow();
           return;
         }
-        if (/\b(book|books|read|reader|readers|story|stories)\b/.test(said)) {
+        if (/\b(activity room|tumbling|gym|exercise)\b/.test(s)) {
+          returnToRug();
+          if (state.rugWorld !== "tumbling") stepIntoOrOutOfTumblingRoom();
+          return;
+        }
+        if (/\b(fox)\b/.test(s) && typeof openNurseryCharacterLesson === "function") {
+          openNurseryCharacterLesson("fox");
+          return;
+        }
+        if (/\b(rabbit|bunny)\b/.test(s) && typeof openNurseryCharacterLesson === "function") {
+          openNurseryCharacterLesson("rabbit");
+          return;
+        }
+        if (/\b(teddy|teddy bear)\b/.test(s) && typeof openNurseryCharacterLesson === "function") {
+          openNurseryCharacterLesson("bear");
+          return;
+        }
+        if (/\b(book|books|read|reading|reader|readers|story|stories|storybook|library|bookcase|bookshelf)\b/.test(s)) {
           openFirstReadersModal();
           return;
         }
-        if (/\b(moon|star|stars|telescope|night sky|bedtime)\b/.test(said)) {
+        if (/\b(moon|star|stars|telescope|night sky|space|bedtime)\b/.test(s)) {
           openGameById("moon_spin_craters");
           return;
         }
-        if (/\b(rug|home|back|floor)\b/.test(said)) {
+        if (/\b(paint|painting|finger paint|draw|drawing|art|color|coloring)\b/.test(s)) {
+          openGameById("scribble_blender");
+          return;
+        }
+        if (/\b(xylophone)\b/.test(s)) {
+          openGameById("music_xylophone");
+          return;
+        }
+        if (/\b(piano|keyboard)\b/.test(s)) {
+          openGameById("music_keyboard");
+          return;
+        }
+        if (/\b(drum|drums)\b/.test(s)) {
+          openGameById("music_drums");
+          return;
+        }
+        if (/\b(guitar)\b/.test(s)) {
+          openGameById("music_guitar");
+          return;
+        }
+        if (/\b(harp)\b/.test(s)) {
+          openGameById("music_harp");
+          return;
+        }
+        if (/\b(rocket|blast off|spaceship)\b/.test(s)) {
+          openGameById("jump_rocket");
+          return;
+        }
+        if (/\b(soup|pot|cooking)\b/.test(s)) {
+          openGameById("house_soup");
+          return;
+        }
+        if (/\b(bubble|bubbles)\b/.test(s)) {
+          openGameById("bubble_pond");
+          return;
+        }
+        if (/\b(cookie|cookies)\b/.test(s)) {
+          openGameById("cookie_share");
+          return;
+        }
+        if (/\b(rug|play rug|home|back|go back|floor)\b/.test(s)) {
           returnToRug();
           speakOrbie("Back on our play rug!");
           return;
         }
-        if (/\b(drag)\b/.test(said)) {
+        if (/\b(drag)\b/.test(s)) {
           if (state.playInputMode !== "drag") togglePlayInputMode();
           return;
         }
-        if (/\b(touch|tap)\b/.test(said)) {
+        if (/\b(touch|tap)\b/.test(s)) {
           if (state.playInputMode !== "touch") togglePlayInputMode();
           return;
         }
         const allGames = Object.values(ALL_GAMES_BY_ID);
         for (let i = 0; i < allGames.length; i++) {
           const words = allGames[i].title.toLowerCase().split(/[^a-z]+/).filter(function (w) { return w.length >= 3; });
-          if (words.some(function (w) { return said.indexOf(w) !== -1; })) {
+          if (words.some(function (w) { return s.indexOf(w) !== -1; })) {
             openGameById(allGames[i].id);
             return;
           }
         }
-        speakOrbie("Tap any toy on the rug—or say Rocket, Soup, Paint, Ladybug, or Bubbles!");
+        speakOrbie("Tap any toy on the rug—or say Paint, Books, Outside, Rocket, Soup, or Bubbles!");
       }
 
       // =====================================================================
@@ -32343,21 +32910,75 @@
           }
         }
 
-        function startAskVoiceMic() {
-          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-          if (!SR) {
+        function handleRecognizedSecretSongQuery(spoken) {
+          const clean = String(spoken || "").replace(/^(?:teach me how to play|teach me to play|teach me|play|sing)\s+/i, "").trim();
+          if (!clean) return;
+          searchInputEl.value = clean;
+          S.query = clean;
+          renderPicker();
+          const hit = findBestExistingSongMatch(clean);
+          if (hit) {
+            showStatusNote("Found '" + hit.title + "' in your catalog!", false);
+            selectSecretSong(hit);
+          } else {
+            setTimeout(function () { requestNewSongFromGemini(clean); }, 220);
+          }
+        }
+
+        function startAskVoiceServerSttFallback() {
+          if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function" || typeof MediaRecorder === "undefined" || typeof window.__prTranscribeAudioBlobViaFamilyStt !== "function") {
             showStatusNote("Type any song name in the box and tap ✨ New Song!", false);
             searchInputEl.focus();
             return;
           }
+          if (typeof window.__prMarkMicStarting === "function") window.__prMarkMicStarting(700);
+          if (typeof window.__prSetSpeechRecEarActive === "function") window.__prSetSpeechRecEarActive(true);
+          micAskBtn.classList.add("is-listening");
+          showStatusNote("🎤 Say any song title or artist...", false);
+
+          navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+            const mime = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
+            const chunks = [];
+            const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            S.askRec = { abort: function () {}, stop: function () { try { if (mr.state === "recording") mr.stop(); } catch (_e) {} } };
+            mr.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+            mr.onstop = function () {
+              try { stream.getTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_st) {}
+              S.askRec = null;
+              micAskBtn.classList.remove("is-listening");
+              if (typeof window.__prRecoverSpeakerAfterSpeechRec === "function") window.__prRecoverSpeakerAfterSpeechRec();
+              showStatusNote("🎤 Listening...", false);
+              const blob = new Blob(chunks, { type: (mr && mr.mimeType) || mime || "audio/mp4" });
+              window.__prTranscribeAudioBlobViaFamilyStt(blob, (mr && mr.mimeType) || mime || "audio/mp4", "Twinkle Twinkle, Mary Had a Little Lamb, Wheels on the Bus, Old MacDonald, Happy Birthday, ABC Song, Baby Shark, Let It Go, You Are My Sunshine").then(function (txt) {
+                if (txt) handleRecognizedSecretSongQuery(txt);
+                else showStatusNote("Didn't catch that — tap 🎤 again or type your song!", true);
+              });
+            };
+            mr.start(250);
+            setTimeout(function () {
+              try { if (mr.state === "recording") mr.stop(); } catch (_sp) {}
+            }, 3400);
+          }).catch(function () {
+            stopAskVoiceMic();
+            showStatusNote("Allow Microphone or type any song name in the box!", true);
+          });
+        }
+
+        function startAskVoiceMic() {
           if (S.askRec) {
             stopAskVoiceMic();
             return;
           }
           stopOrbieSinging();
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) {
+            startAskVoiceServerSttFallback();
+            return;
+          }
           try {
             const rec = new SR();
             S.askRec = rec;
+            if (typeof window.__prMarkMicStarting === "function") window.__prMarkMicStarting(650);
             if (typeof window.__prSetSpeechRecEarActive === "function") {
               window.__prSetSpeechRecEarActive(true);
             }
@@ -32370,23 +32991,16 @@
             rec.onresult = function (ev) {
               const spoken = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript) || "";
               stopAskVoiceMic();
-              const clean = String(spoken).replace(/^(?:teach me how to play|teach me|play|sing)\s+/i, "").trim();
-              if (!clean) return;
-              searchInputEl.value = clean;
-              S.query = clean;
-              renderPicker();
-              const hit = findBestExistingSongMatch(clean);
-              if (hit) {
-                showStatusNote("Found '" + hit.title + "' in your catalog!", false);
-                selectSecretSong(hit);
-              } else {
-                setTimeout(function () { requestNewSongFromGemini(clean); }, 220);
-              }
+              handleRecognizedSecretSongQuery(spoken);
             };
             rec.onerror = function (ev) {
-              var errCode = String((ev && ev.error) || "");
+              var errCode = String((ev && ev.error) || "").toLowerCase();
               stopAskVoiceMic();
-              if ((errCode === "not-allowed" || errCode === "service-not-allowed") && typeof window.__prShowPermissionNeededModal === "function") {
+              if (errCode === "service-not-allowed" || errCode === "language-not-supported") {
+                startAskVoiceServerSttFallback();
+                return;
+              }
+              if (errCode === "not-allowed" && typeof window.__prShowPermissionNeededModal === "function") {
                 try { localStorage.removeItem("pr_mic_perm_granted_v1"); } catch (_rmS) {}
                 window.__prShowPermissionNeededModal("mic", function () { startAskVoiceMic(); });
                 return;
@@ -32399,6 +33013,7 @@
             rec.start();
           } catch (_e) {
             stopAskVoiceMic();
+            startAskVoiceServerSttFallback();
           }
         }
 
@@ -32669,6 +33284,7 @@
           if (t.indexOf("teach me how to play") !== -1 && t.indexOf("song") !== -1) return { unlock: true, songName: "" };
           if (t.indexOf("teach me a song") !== -1) return { unlock: true, songName: "" };
           if (t.indexOf("how to play a song") !== -1) return { unlock: true, songName: "" };
+          if (t.indexOf("secret song") !== -1 || t.indexOf("secret music") !== -1 || t.indexOf("song place") !== -1) return { unlock: true, songName: "" };
           return null;
         }
 
@@ -32808,6 +33424,8 @@
           get active() { return S.active; },
           get catalogCount() { return SECRET_SONGS.length; },
           get customCount() { return customSongs.length; },
+          parseSecretSongUnlock: parseSecretSongUnlock,
+          stopSecretVoiceEar: stopSecretVoiceEar,
           armSecretVoiceEar: armSecretVoiceEar,
           openSecretSongTeacher: openSecretSongTeacher,
           requestNewSongFromGemini: requestNewSongFromGemini,
@@ -32989,14 +33607,19 @@
 
         async function callKidsDeskApi(path, opts) {
           let lastErr = null;
+          let lastResp = null;
           for (let i = 0; i < API_BASES.length; i++) {
             try {
               const r = await fetch(API_BASES[i] + path, opts);
-              if (r) return r;
+              if (r) {
+                if (r.status < 500 || i === API_BASES.length - 1) return r;
+                lastResp = r;
+              }
             } catch (e) {
               lastErr = e;
             }
           }
+          if (lastResp) return lastResp;
           throw lastErr || new Error("Network error");
         }
 
@@ -34148,7 +34771,7 @@
           }
         });
 
-        // Josh's Father Note Sender (Direct Cloud Delivery + Direct Email Launch)
+        // Josh's Father Note Sender (Direct Cloud + Launch Hub Inbox Delivery; only opens mailto if offline!)
         document.getElementById("prSendJoshNoteBtn").addEventListener("click", async function () {
           const msgEl = document.getElementById("prJoshNoteText");
           const emEl = document.getElementById("prJoshReplyEmail");
@@ -34158,12 +34781,14 @@
           const subj = encodeURIComponent("playRug Parent Note for Josh" + (state.childName ? (" (" + state.childName + ")") : ""));
           const bodyMail = encodeURIComponent((txt || "Hi Josh, ") + (replyEm ? ("\n\nReply email: " + replyEm) : ""));
           if (!txt) {
-            window.location.href = "mailto:" + JOSH_CREATOR_EMAIL + "?subject=" + subj + "&body=" + bodyMail;
+            setMsg(stEl, "Write your message or idea in the box above first!", true);
+            if (msgEl) msgEl.focus();
             return;
           }
           setMsg(stEl, "Sending your note to Josh...", false);
+          let delivered = false;
           try {
-            await callKidsDeskApi("/api/kids/parent-note-to-josh", {
+            const r1 = await callKidsDeskApi("/api/kids/parent-note-to-josh", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -34173,10 +34798,33 @@
                 message: txt
               })
             });
+            if (r1 && r1.ok) delivered = true;
           } catch (_e) {}
-          msgEl.value = "";
-          setMsg(stEl, "Sent with Aloha! Opening your mail app too in case you want a copy.", false);
-          window.location.href = "mailto:" + JOSH_CREATOR_EMAIL + "?subject=" + subj + "&body=" + bodyMail;
+          try {
+            const r2 = await fetch("https://launch.cryptobotman.workers.dev/api/inbox/ingest", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                id: "pr_note_" + Date.now().toString(36),
+                app: "playrug",
+                kind: "parent_aloha_note",
+                nickname: state.childName || "playRug Parent",
+                parentEmail: replyEm,
+                roomContext: "playRug Grown-Ups Note",
+                message: txt,
+                createdAt: Date.now()
+              })
+            });
+            if (r2 && r2.ok) delivered = true;
+          } catch (_e2) {}
+          if (delivered) {
+            msgEl.value = "";
+            setMsg(stEl, "✓ Sent directly to Josh with Aloha! Thank you!", false);
+          } else {
+            msgEl.value = "";
+            setMsg(stEl, "Offline right now — opening your mail app to send directly.", false);
+            window.location.href = "mailto:" + JOSH_CREATOR_EMAIL + "?subject=" + subj + "&body=" + bodyMail;
+          }
         });
 
         // Initial apply & cloud pull when Grown-Ups opens
@@ -34223,14 +34871,10 @@
           }
           return;
         }
-        // Only ask once if startup setup hasn't been answered yet and no modal is handling it!
-        let startupAlreadyAsked = false;
-        try { startupAlreadyAsked = (localStorage.getItem("pr_startup_perm_asked_v1") === "1"); } catch (_sa2) {}
-        if (!Sensors.upfrontPermissionsRequested && !startupAlreadyAsked && !hasSavedPlayRugMicGrant()) {
-          if (!document.getElementById("prOneTimePermModal") || document.getElementById("prOneTimePermModal").style.display === "none") {
-            requestAllPlayRugPermissionsOnce(true, false);
-          }
-        }
+        // Never fire an unsolicited getUserMedia({ audio: true }) probe on the child's first tap of the Rug!
+        // Opening getUserMedia on Tap 1 forced iPhone AVAudioSession into PlayAndRecord earpiece ("quiet mode")
+        // right during Orbie's opening speech and collided with Orbie tap-to-listen. Microphone permission is
+        // requested strictly on-demand when tapping Orbie to speak or entering a Blow/Clap microphone game!
       }
       window.addEventListener("click", handleTrustedGesturePermissions, { capture: true });
       window.addEventListener("touchend", handleTrustedGesturePermissions, { capture: true, passive: true });
@@ -34360,9 +35004,20 @@
         });
       }
 
+      function syncOrbDrawPartHint() {
+        const hintEl = document.getElementById("orbDrawPartHint");
+        if (!hintEl) return;
+        if (activeFacePart === "eyes") {
+          hintEl.textContent = "Draw Left Eye & Right Eye inside the dotted box — redrawing a side swaps that eye!";
+        } else {
+          hintEl.textContent = "Draw 1 black line inside the dotted box — drawing again swaps that line!";
+        }
+      }
+
       function openDrawOrbieModal() {
         document.getElementById("allToysModal").classList.add("hidden");
         buildOrbSwatches();
+        syncOrbDrawPartHint();
         document.getElementById("drawOrbieModal").classList.remove("hidden");
       }
       document.querySelectorAll(".part-tab-btn").forEach(function (btn) {
@@ -34371,6 +35026,7 @@
           document.querySelectorAll(".part-tab-btn").forEach(function (b) {
             b.classList.toggle("is-active", b.dataset.part === activeFacePart);
           });
+          syncOrbDrawPartHint();
           playWoodClack(1.1);
         });
       });
@@ -34383,20 +35039,87 @@
         return [(nx - 180) / scale, (ny - 180) / scale];
       }
 
+      function isCustomEyeStroke(st) {
+        return Boolean(st && Array.isArray(st.pts) && st.pts.length && !st.isPreset && !st.fill && st.color !== "#ffffff");
+      }
+
+      function strokeMeanX(st) {
+        if (!st || !Array.isArray(st.pts) || !st.pts.length) return 0;
+        let sum = 0;
+        for (let i = 0; i < st.pts.length; i++) sum += st.pts[i][0];
+        return sum / st.pts.length;
+      }
+
+      function strokeSpansBothEyeHalves(st) {
+        if (!st || !Array.isArray(st.pts) || st.pts.length < 2) return false;
+        let minX = Infinity, maxX = -Infinity;
+        for (let i = 0; i < st.pts.length; i++) {
+          if (st.pts[i][0] < minX) minX = st.pts[i][0];
+          if (st.pts[i][0] > maxX) maxX = st.pts[i][0];
+        }
+        return minX < -14 && maxX > 14;
+      }
+
       edCv.addEventListener("pointerdown", function (e) {
+        const rawPt = editorEventToOrbCoords(e);
+        const box = FACE_PART_BOXES[activeFacePart] || FACE_PART_BOXES.mouth;
+        // Ignore stray touches far outside the active feature box so accidental edge taps don't overwrite art
+        if (rawPt[0] < box.x - 16 || rawPt[0] > box.x + box.w + 16 ||
+            rawPt[1] < box.y - 16 || rawPt[1] > box.y + box.h + 16) {
+          return;
+        }
+        try { if (edCv.setPointerCapture && e.pointerId != null) edCv.setPointerCapture(e.pointerId); } catch (_pc) {}
         faceDrawing = true;
-        const pt = editorEventToOrbCoords(e);
+        const strokeSize = 6.8;
+        const strokePad = 3.5;
+        const pt = clampOrbPtToPartBox(rawPt, activeFacePart, strokePad);
         activeStrokePts = [pt];
         activeStrokeLen = 0;
-        // Strict 1-Line-Per-Feature Rule: starting a new stroke replaces the previous stroke on that feature!
-        state.orbFace.layers[activeFacePart] = [{ color: "#141414", size: 6.8, pts: activeStrokePts }];
+        const newStroke = { color: "#141414", size: strokeSize, pts: activeStrokePts };
+
+        if (activeFacePart === "eyes") {
+          const prevCustom = (state.orbFace.layers.eyes || []).filter(isCustomEyeStroke);
+          if (prevCustom.length === 0) {
+            state.orbFace.layers.eyes = [newStroke];
+          } else if (prevCustom.length === 1) {
+            if (strokeSpansBothEyeHalves(prevCustom[0])) {
+              state.orbFace.layers.eyes = [newStroke];
+            } else {
+              state.orbFace.layers.eyes = [prevCustom[0], newStroke];
+            }
+          } else {
+            const touchLeft = pt[0] < 0;
+            const leftEyes = prevCustom.filter(function (s) { return strokeMeanX(s) < 0; });
+            const rightEyes = prevCustom.filter(function (s) { return strokeMeanX(s) >= 0; });
+            if (touchLeft && rightEyes.length > 0) {
+              state.orbFace.layers.eyes = [newStroke, rightEyes[rightEyes.length - 1]];
+            } else if (!touchLeft && leftEyes.length > 0) {
+              state.orbFace.layers.eyes = [leftEyes[leftEyes.length - 1], newStroke];
+            } else {
+              state.orbFace.layers.eyes = [newStroke];
+            }
+          }
+        } else {
+          state.orbFace.layers[activeFacePart] = [newStroke];
+        }
       });
       edCv.addEventListener("pointermove", function (e) {
-        if (!faceDrawing || activeStrokeLen >= 175) return;
-        const pt = editorEventToOrbCoords(e);
+        if (!faceDrawing) return;
+        const box = FACE_PART_BOXES[activeFacePart] || FACE_PART_BOXES.mouth;
+        const maxLen = box.maxLen || 175;
+        if (activeStrokeLen >= maxLen) return;
+        const rawPt = editorEventToOrbCoords(e);
+        const pt = clampOrbPtToPartBox(rawPt, activeFacePart, 3.5);
         const prev = activeStrokePts[activeStrokePts.length - 1];
         const seg = dist(prev[0], prev[1], pt[0], pt[1]);
-        if (seg < 1.5) return;
+        if (seg < 1.2) return;
+        if (activeStrokeLen + seg > maxLen) {
+          const rem = Math.max(0, maxLen - activeStrokeLen);
+          const t = rem / seg;
+          activeStrokePts.push(clampOrbPtToPartBox([lerp(prev[0], pt[0], t), lerp(prev[1], pt[1], t)], activeFacePart, 3.5));
+          activeStrokeLen = maxLen;
+          return;
+        }
         activeStrokeLen += seg;
         activeStrokePts.push(pt);
       });
@@ -35074,10 +35797,19 @@
       }
     }
 
+    window.__prIsFirstReadersSpeaking = function () {
+      return Boolean(typeof orbiePuppet !== "undefined" && orbiePuppet && orbiePuppet.speaking);
+    };
+
     function initAudio() {
       try {
-        if (navigator.audioSession && navigator.audioSession.type !== "playback") {
-          try { navigator.audioSession.type = "playback"; } catch (_as) {}
+        var micBusy = Boolean(window.__prIsAnyMicOrEarActive && window.__prIsAnyMicOrEarActive());
+        if (!micBusy) {
+          if (typeof window.__prForceLoudspeakerPlaybackSessionNow === "function") {
+            window.__prForceLoudspeakerPlaybackSessionNow(false);
+          } else if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+            try { navigator.audioSession.type = "playback"; } catch (_as) {}
+          }
         }
         if ((!audioCtx || audioCtx.state === "closed" || (window.__playRugSharedAC && window.__playRugSharedAC.state !== "closed" && audioCtx !== window.__playRugSharedAC)) && window.__playRugSharedAC && window.__playRugSharedAC.state !== "closed") {
           audioCtx = window.__playRugSharedAC;
@@ -35143,6 +35875,8 @@
     }
     ["touchstart", "touchend", "pointerdown", "pointerup", "click"].forEach(function (evName) {
       document.addEventListener(evName, function (e) {
+        if (window.__prIsAnyMicOrEarActive && window.__prIsAnyMicOrEarActive()) return;
+        if (!frState.isOpen && audioCtx && audioCtx.state === "running" && htmlAudioUnlocked) return;
         if (!audioCtx || audioCtx.state !== "running" || !htmlAudioUnlocked) {
           unlockAudioOnce(e);
         }
@@ -43050,8 +43784,13 @@
           }
           return;
         }
-        if (window.__PR_SECRET_SONG__ && typeof window.__PR_SECRET_SONG__.armSecretVoiceEar === "function") {
-          window.__PR_SECRET_SONG__.armSecretVoiceEar();
+        // Never launch background SpeechRecognition when tapping Orbie inside First Readers!
+        // Keeping AVAudioSession in pure MediaPlayback guarantees 100% loud bottom-speaker story narration!
+        if (typeof window.__prStopOrbieVoiceCommandEar === "function") {
+          window.__prStopOrbieVoiceCommandEar(false);
+        }
+        if (typeof window.__prForceLoudspeakerPlaybackSessionNow === "function") {
+          window.__prForceLoudspeakerPlaybackSessionNow(true);
         }
         if (orbiePuppet.speaking) {
           startNewSpeechRun();
@@ -43204,6 +43943,9 @@
       document.getElementById("allToysModal").classList.add("hidden");
       document.getElementById("nameTagModal").classList.add("hidden");
       document.getElementById("drawOrbieModal").classList.add("hidden");
+      hideOrbieAacBar();
+      if (typeof stopOrbieVoiceCommandEar === "function") stopOrbieVoiceCommandEar(false);
+      if (typeof window.__prForceLoudspeakerPlaybackSessionNow === "function") window.__prForceLoudspeakerPlaybackSessionNow(true);
       if (typeof stopOrbieSpeech === "function") stopOrbieSpeech();
       frState.isOpen = true;
       updateFrReadCountBadge();
@@ -43796,7 +44538,9 @@
 
       document.getElementById("forParentsCornerBtn").addEventListener("click", function (e) {
         e.stopPropagation();
-        requestAllPlayRugPermissionsOnce(true, false);
+        hideOrbieAacBar();
+        if (typeof stopOrbieVoiceCommandEar === "function") stopOrbieVoiceCommandEar(false);
+        forceLoudspeakerPlaybackSessionNow(true);
         TourEngine.startParentWalkthrough("indoor");
       });
 
@@ -44203,10 +44947,7 @@
         if (!btn) return;
         const act = btn.getAttribute("data-aac");
         hideOrbieAacBar();
-        if (puppet.listening && activeSR) {
-          try { activeSR.stop(); } catch (_e) {}
-          puppet.listening = false;
-        }
+        stopOrbieVoiceCommandEar(false);
         playMarimba(6, 0, 0.22);
         if (act === "paint") openGameById("scribble_blender");
         else if (act === "rocket") openGameById("jump_rocket");
