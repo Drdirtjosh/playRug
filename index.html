@@ -10652,7 +10652,7 @@
           this.starMorphTarget = 0;
           this.centerGlide = 0;
           this.centerGlideTarget = 0;
-          const isDirectDeepLinkBoot = /[?&](open=|notour=1|videostudio=1)/i.test(window.location.search || "");
+          const isDirectDeepLinkBoot = Boolean(window.__KD_VIDEO_STUDIO_EMBED__) || /[?&](open=|notour=1|videostudio=1)/i.test(window.location.search || "");
           if (isDirectDeepLinkBoot) {
             this.starPressed = true;
             this.mode = "done";
@@ -31254,7 +31254,7 @@
         const gm = ALL_GAMES_BY_ID[gameId];
         if (!gm) return;
         const grpCheck = gm.groupId === 'moon_sky' ? 'moon_portal' : gm.groupId;
-        if (window.__prHubIsHidden(grpCheck)) return;
+        if (typeof window.__prHubIsHidden === "function" && window.__prHubIsHidden(grpCheck)) return;
         if (typeof window.__hubHideOnItemMenu === 'function') window.__hubHideOnItemMenu();
         try { window.dispatchEvent(new CustomEvent("hub:playrug_touch", { detail: { gameId: gameId, propId: gm.propId || gm.catId || "" } })); } catch (_e) {}
         Sensors.onClapCallback = null;
