@@ -4206,6 +4206,7 @@
           <button id="drawerConnectPhoneBtn" class="emerald-action-btn" type="button">&#128241; Connect Phone (60s Code)</button>
           <button id="drawerNameBtn" class="warm-sec-btn" type="button">&#127991;&#65039; Name &amp; Age</button>
           <button id="drawerShareRugLinkBtn" class="emerald-action-btn" type="button">&#9993;&#65039; Send Rug Link (Name &amp; Age)</button>
+          <button id="drawerMeetJoshBtn" class="emerald-action-btn" type="button">&#128075; Meet Josh &amp; Custom Work</button>
           <button id="drawerPlayModeBtn" class="warm-sec-btn" type="button">&#128070; Mode: Touch</button>
           <button id="drawerResetRugBtn" class="warm-sec-btn" type="button">&#8634; Tidy Rug</button>
         </div>
@@ -7829,8 +7830,18 @@
 
       async function transcribeAudioBlobViaFamilyStt(blob, mimeType, hintText) {
         if (!blob || blob.size < 380) return "";
+        let sendBlob = blob;
+        let sendMime = mimeType || "audio/mp4";
+        if (typeof window.__prEncodeBlobToWav16k === "function") {
+          const wav = await window.__prEncodeBlobToWav16k(blob).catch(function () { return null; });
+          if (wav && wav.size > 460) {
+            sendBlob = wav;
+            sendMime = "audio/wav";
+          }
+        }
+        mimeType = sendMime;
         let b64 = "";
-        try { b64 = await prBlobToBase64(blob); } catch (_bErr) { return ""; }
+        try { b64 = await prBlobToBase64(sendBlob); } catch (_bErr) { return ""; }
         if (!b64) return "";
         for (let i = 0; i < PLAYRUG_STT_ENDPOINTS.length; i++) {
           const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
@@ -7944,10 +7955,14 @@
       window.__prStopOrbieVoiceCommandEar = stopOrbieVoiceCommandEar;
 
       function dispatchOrbieSpokenCommand(rawTranscript) {
-        const cleaned = String(rawTranscript || "").replace(/\s+/g, " ").trim();
+        let cleaned = String(rawTranscript || "").replace(/\s+/g, " ").trim();
         if (!cleaned) return false;
+        if (window.__prPromptSpeakingUntil && performance.now() < window.__prPromptSpeakingUntil) {
+          cleaned = cleaned.replace(/^(?:what do you need|do you need)[.!?\s,]*/i, "").trim();
+          if (!cleaned) return false;
+        }
         const lower = cleaned.toLowerCase().replace(/[^a-z0-9\s']/g, " ").replace(/\s+/g, " ").trim();
-        if (!lower) return false;
+        if (!lower || /^(?:what do you need|do you need)$/.test(lower)) return false;
 
         // Shut down mic & switch iOS AVAudioSession back to Playback loudspeaker BEFORE playing/speaking response!
         stopOrbieVoiceCommandEar(false);
@@ -8021,12 +8036,50 @@
               if (txt) dispatchOrbieSpokenCommand(txt);
             });
           };
-          mr.start(250);
+          try { mr.start(300); } catch (_stE) { mr.start(); }
+          // Live WebAudio RMS Voice Activity Detection so Orbie waits until child speaks after "What do you need?" and stops 1.05s after speech ends!
+          let vadAc = null, vadRaf = 0;
+          const cleanupVad = function () {
+            if (vadRaf) { cancelAnimationFrame(vadRaf); vadRaf = 0; }
+            if (vadAc) { try { vadAc.close(); } catch (_vc) {} vadAc = null; }
+          };
+          const origOnStop = mr.onstop;
+          mr.onstop = function () { cleanupVad(); if (origOnStop) origOnStop.apply(this, arguments); };
+          try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+              vadAc = new AC();
+              const vSrc = vadAc.createMediaStreamSource(stream);
+              const vAn = vadAc.createAnalyser();
+              vAn.fftSize = 512;
+              vSrc.connect(vAn);
+              const vBuf = new Float32Array(vAn.fftSize);
+              const tStart = performance.now();
+              let heardVoice = false, lastVoiceAt = 0;
+              const tickVad = function () {
+                if (mySessionId !== orbieListenSessionId || !serverSttMediaRec || serverSttMediaRec.state !== "recording") { cleanupVad(); return; }
+                const now = performance.now();
+                if (!window.__prPromptSpeakingUntil || now >= window.__prPromptSpeakingUntil - 200) {
+                  vAn.getFloatTimeDomainData(vBuf);
+                  let sum = 0;
+                  for (let i = 0; i < vBuf.length; i++) sum += vBuf[i] * vBuf[i];
+                  const rms = Math.sqrt(sum / vBuf.length);
+                  if (rms > 0.016) { heardVoice = true; lastVoiceAt = now; }
+                  if (heardVoice && (now - lastVoiceAt) > 1050 && (now - tStart) > 1100) {
+                    try { serverSttMediaRec.stop(); } catch (_sp0) {}
+                    return;
+                  }
+                }
+                vadRaf = requestAnimationFrame(tickVad);
+              };
+              vadRaf = requestAnimationFrame(tickVad);
+            }
+          } catch (_ve) {}
           serverSttStopTimer = setTimeout(function () {
             if (mySessionId === orbieListenSessionId && serverSttMediaRec && serverSttMediaRec.state === "recording") {
               try { serverSttMediaRec.stop(); } catch (_sp) {}
             }
-          }, 3200);
+          }, 5600);
         }).catch(function () {
           if (mySessionId === orbieListenSessionId) {
             stopOrbieVoiceCommandEar(false);
@@ -8203,11 +8256,18 @@
         if (puppet.speaking) {
           stopOrbieSpeech();
         }
-        window.__prMarkMicStarting(900);
+        window.__prMarkMicStarting(1600);
         window.__prSetSpeechRecEarActive(true);
         ensureWebAudioGraphOnly();
-        playMarimba(5, 0, 0.16);
-        playMarimba(7, 0.065, 0.16);
+        window.__prPromptSpeakingUntil = performance.now() + 1450;
+        if (typeof window.__prPlayWhatDoYouNeedWebAudio === "function") {
+          window.__prPlayWhatDoYouNeedWebAudio(function () {
+            window.__prPromptSpeakingUntil = performance.now() + 180;
+          });
+        } else {
+          playMarimba(5, 0, 0.16);
+          playMarimba(7, 0.065, 0.16);
+        }
         showOrbieAacBar();
         startOrbieVoiceCommandEar();
       }
@@ -32031,7 +32091,7 @@
           return;
         }
         if (/^(?:hi|hello|hey|aloha|hi\s+orbie|hey\s+orbie|hello\s+orbie|orbie|can\s+you\s+hear\s+me|do\s+you\s+hear\s+me|are\s+you\s+listening|are\s+you\s+there|testing|test|help|help\s+me|what\s+can\s+(?:i|we)\s+(?:say|do|play))$/.test(s)) {
-          speakOrbie("I hear you! Say Paint, Books, Outside, Rocket, Soup, or Bubbles—or tap any toy on the rug!");
+          speakOrbie("What do you need?");
           return;
         }
         const GAME_STOP_WORDS = { the: 1, and: 1, for: 1, with: 1, can: 1, are: 1, you: 1, your: 1, our: 1, let: 1, lets: 1, one: 1, two: 1, big: 1, little: 1, play: 1, game: 1 };
@@ -32044,7 +32104,7 @@
             return;
           }
         }
-        speakOrbie("Tap any toy on the rug—or say Paint, Books, Outside, Rocket, Soup, or Bubbles!");
+        speakOrbie("What do you need?");
       }
 
       // =====================================================================
@@ -33767,8 +33827,8 @@
             return {
               id: "classic_honey_bear",
               name: "Teddy Bear",
-              sprite: (typeof PORTRAIT_BEAR_B64 !== "undefined" ? PORTRAIT_BEAR_B64 : ""),
-              avatar: (typeof PORTRAIT_BEAR_B64 !== "undefined" ? PORTRAIT_BEAR_B64 : ""),
+              sprite: (window.__PR_PORTRAIT_BEAR_B64__ || (typeof PORTRAIT_BEAR_B64 !== "undefined" ? PORTRAIT_BEAR_B64 : "")),
+              avatar: (window.__PR_PORTRAIT_BEAR_B64__ || (typeof PORTRAIT_BEAR_B64 !== "undefined" ? PORTRAIT_BEAR_B64 : "")),
               isDefaultBear: true
             };
           }
@@ -34137,10 +34197,16 @@
               '<strong>Parents 18+ Only.</strong> Zero ads or sold data &middot; ' +
               '<a href="https://kidsdesk.alongwithyou.app/privacy.html" target="_blank" rel="noopener" style="color:#15803d;font-weight:800;text-decoration:underline;">Children&rsquo;s Privacy Policy (COPPA) &amp; Terms &#8599;</a>' +
             '</div>' +
-            '<div class="pr-inline-row" style="margin-top:7px;">' +
-              '<button id="prBuy599PackBtn" class="pr-buy-pack-btn" type="button">&#10024; Unlock Voice &amp; Teddy Pack &mdash; $5.99 (+250 Voice Credits)</button>' +
-              '<span id="prAcctStatus" class="pr-status-msg"></span>' +
+            '<div class="pr-inline-row" style="margin-top:7px;flex-wrap:wrap;gap:7px;">' +
+              '<button id="prBuy599PackBtn" class="pr-buy-pack-btn" data-pr-pack-sku="teddy_voice_pack_599" type="button">&#10024; 250 Credits &mdash; $5.99</button>' +
+              '<button id="prBuy899PackBtn" class="pr-buy-pack-btn" data-pr-pack-sku="credits_600" type="button">&#128179; 600 Credits &mdash; $8.99</button>' +
+              '<button id="prBuy2299PackBtn" class="warm-sec-btn" data-pr-pack-sku="credits_1800" type="button" style="padding:7px 12px;font-size:12.5px;font-weight:900;">&#128179; 1,800 Credits &mdash; $22.99</button>' +
             '</div>' +
+            '<div class="pr-inline-row" style="margin-top:7px;flex-wrap:wrap;gap:7px;">' +
+              '<input id="prGiftPassCodeInp" class="pr-inp" type="text" maxlength="32" autocomplete="off" placeholder="&#127873; Have a Gift Pass or Promo Code?" style="flex:1;min-width:185px;" />' +
+              '<button id="prRedeemGiftPassBtn" class="warm-sec-btn" type="button" style="padding:6px 12px;font-size:12.5px;font-weight:900;">&#127873; Redeem Code</button>' +
+            '</div>' +
+            '<div style="margin-top:5px;"><span id="prAcctStatus" class="pr-status-msg"></span></div>' +
           '</div>' +
 
           // 2. Teddy & Stuffed Companion Maker (1-3 Parent Photos!)
@@ -34422,8 +34488,15 @@
           renderStudioUI();
         });
 
-        // $5.99 Voice & Teddy Pack Square Checkout (+ Creator +50 Test Credits)
-        async function start599PackCheckout() {
+        // Multi-Pack Square Checkout ($5.99 / 250 Cr, $8.99 / 600 Cr, $22.99 / 1,800 Cr) + Gift Pass Redemption
+        const PR_PACK_MAP = {
+          teddy_voice_pack_599: { itemType: "teddy_voice_pack", itemId: "teddy_voice_pack_599", title: "Family Voice & Teddy Maker Pack (250 Voice Credits)", amountUsd: 5.99, credits: 250, label: "$5.99 (+250 Credits)" },
+          credits_600:          { itemType: "voice_credits_pack", itemId: "credits_600", title: "600 Shared Voice Credits Pack", amountUsd: 8.99, credits: 600, label: "$8.99 (+600 Credits)" },
+          credits_1800:         { itemType: "voice_credits_pack", itemId: "credits_1800", title: "1,800 Shared Voice Credits Pack", amountUsd: 22.99, credits: 1800, label: "$22.99 (+1,800 Credits)" }
+        };
+
+        async function startPlayRugPackCheckout(skuKey) {
+          const spec = PR_PACK_MAP[skuKey] || PR_PACK_MAP.credits_600;
           if (isCreatorLogged()) {
             st.voiceCredits = (st.voiceCredits || 0) + 50;
             saveLocalStudioState();
@@ -34433,7 +34506,11 @@
             return;
           }
           elBuy599Btn.disabled = true;
-          setMsg(elAcctStatus, "Opening secure $5.99 Square checkout...", false);
+          const b899 = document.getElementById("prBuy899PackBtn");
+          const b2299 = document.getElementById("prBuy2299PackBtn");
+          if (b899) b899.disabled = true;
+          if (b2299) b2299.disabled = true;
+          setMsg(elAcctStatus, "Opening secure Square checkout for " + spec.label + "...", false);
           try {
             const hdrs = { "Content-Type": "application/json" };
             if (authToken) hdrs["Authorization"] = "Bearer " + authToken;
@@ -34441,27 +34518,92 @@
               method: "POST",
               headers: hdrs,
               body: JSON.stringify({
-                itemType: "teddy_voice_pack",
-                itemId: "teddy_voice_pack_599",
-                title: "Family Voice & Teddy Maker Pack (250 Voice Credits)",
-                amountUsd: 5.99,
+                itemType: spec.itemType,
+                itemId: spec.itemId,
+                title: spec.title,
+                amountUsd: spec.amountUsd,
+                credits: spec.credits,
                 returnOrigin: window.location.origin
               })
             });
             const data = await resp.json().catch(function () { return {}; });
             elBuy599Btn.disabled = false;
+            if (b899) b899.disabled = false;
+            if (b2299) b2299.disabled = false;
             if (resp.ok && data && data.checkoutUrl) {
-              try { localStorage.setItem("pr_pending_order_token", data.orderToken || ""); } catch (_o) {}
+              try {
+                localStorage.setItem("pr_pending_order_token", data.orderToken || "");
+                localStorage.setItem("pr_pending_order_credits", String(spec.credits));
+              } catch (_o) {}
               window.location.href = data.checkoutUrl;
               return;
             }
-            setMsg(elAcctStatus, data.error || "Checkout temporarily resting — try again shortly.", true);
+            setMsg(elAcctStatus, data.error || "Checkout temporarily resting — tap 600 Credits ($8.99) or use a Gift Code.", true);
           } catch (_e) {
             elBuy599Btn.disabled = false;
+            if (b899) b899.disabled = false;
+            if (b2299) b2299.disabled = false;
             setMsg(elAcctStatus, "Could not connect to Square checkout — check Wi-Fi.", true);
           }
         }
-        elBuy599Btn.addEventListener("click", start599PackCheckout);
+        function start599PackCheckout() { return startPlayRugPackCheckout("teddy_voice_pack_599"); }
+        elBuy599Btn.addEventListener("click", function () { startPlayRugPackCheckout("teddy_voice_pack_599"); });
+        const elBuy899Btn = document.getElementById("prBuy899PackBtn");
+        const elBuy2299Btn = document.getElementById("prBuy2299PackBtn");
+        if (elBuy899Btn) elBuy899Btn.addEventListener("click", function () { startPlayRugPackCheckout("credits_600"); });
+        if (elBuy2299Btn) elBuy2299Btn.addEventListener("click", function () { startPlayRugPackCheckout("credits_1800"); });
+
+        // Gift Pass / Promo Code Redemption right inside Grown-Ups
+        const elRedeemGiftBtn = document.getElementById("prRedeemGiftPassBtn");
+        const elGiftCodeInp = document.getElementById("prGiftPassCodeInp");
+        if (elRedeemGiftBtn && elGiftCodeInp) {
+          elRedeemGiftBtn.addEventListener("click", async function () {
+            const rawCode = String(elGiftCodeInp.value || "").trim().toUpperCase();
+            if (!rawCode) {
+              setMsg(elAcctStatus, "Enter a Gift Pass or Promo Code first.", true);
+              return;
+            }
+            if (rawCode.toLowerCase() === "wonderful") {
+              const plushPromo = document.getElementById("prHomePlushPromoCode");
+              if (plushPromo) {
+                plushPromo.value = "wonderful";
+                plushPromo.dispatchEvent(new Event("input"));
+              }
+              elGiftCodeInp.value = "";
+              setMsg(elAcctStatus, "🎁 Free Room Companion code applied below — upload 1–3 toy photos for 0 credits!", false);
+              return;
+            }
+            elRedeemGiftBtn.disabled = true;
+            setMsg(elAcctStatus, "Checking Gift Pass code...", false);
+            try {
+              const hdrs = { "Content-Type": "application/json" };
+              if (authToken) hdrs["Authorization"] = "Bearer " + authToken;
+              const resp = await callKidsDeskApi("/api/redeem-gift", {
+                method: "POST",
+                headers: hdrs,
+                body: JSON.stringify({ code: rawCode })
+              });
+              const data = await resp.json().catch(function () { return {}; });
+              elRedeemGiftBtn.disabled = false;
+              if (!resp.ok || !data || data.error) {
+                setMsg(elAcctStatus, (data && data.error) || "That Gift Pass code was not found or has already been used.", true);
+                return;
+              }
+              elGiftCodeInp.value = "";
+              const granted = Number(data.creditsGranted || 0);
+              if (granted > 0) {
+                st.voiceCredits = Math.max(0, (st.voiceCredits || 0) + granted);
+                saveLocalStudioState();
+              }
+              await syncAccountWithCloud(false);
+              renderStudioUI();
+              setMsg(elAcctStatus, "🎁 Unlocked " + (data.title || "Gift Pass") + (granted > 0 ? (" (+" + granted + " Voice Credits)!") : "!"), false);
+            } catch (_ge) {
+              elRedeemGiftBtn.disabled = false;
+              setMsg(elAcctStatus, "Could not reach Gift Pass server — check Wi-Fi.", true);
+            }
+          });
+        }
 
         // Verify returning ?wy_checkout_token=... from Square!
         (async function checkReturningSquareOrder() {
@@ -34469,6 +34611,7 @@
             const sp = new URLSearchParams(window.location.search || "");
             const tok = sp.get("wy_checkout_token") || localStorage.getItem("pr_pending_order_token") || "";
             if (!tok) return;
+            const pendingCr = Number(localStorage.getItem("pr_pending_order_credits") || PACK_CREDITS_GRANTED) || PACK_CREDITS_GRANTED;
             const hdrs = { "Content-Type": "application/json" };
             if (authToken) hdrs["Authorization"] = "Bearer " + authToken;
             const resp = await callKidsDeskApi("/api/kids/checkout-verify", {
@@ -34478,19 +34621,23 @@
             });
             const data = await resp.json().catch(function () { return {}; });
             if (resp.ok && data && data.verified) {
-              try { localStorage.removeItem("pr_pending_order_token"); } catch (_r) {}
+              try {
+                localStorage.removeItem("pr_pending_order_token");
+                localStorage.removeItem("pr_pending_order_credits");
+              } catch (_r) {}
               if (sp.get("wy_checkout_token") && window.history && window.history.replaceState) {
                 sp.delete("wy_checkout_token");
                 const qs = sp.toString();
                 window.history.replaceState({}, "", window.location.pathname + (qs ? "?" + qs : ""));
               }
+              const grantedNow = Number(data.creditsGranted) || pendingCr;
               if (!data.alreadyFulfilled) {
-                st.voiceCredits = (st.voiceCredits || 0) + (Number(data.creditsGranted) || PACK_CREDITS_GRANTED);
+                st.voiceCredits = (st.voiceCredits || 0) + grantedNow;
                 saveLocalStudioState();
               }
               await syncAccountWithCloud(false);
               renderStudioUI();
-              setMsg(elAcctStatus, "🎉 $5.99 Voice & Teddy Pack unlocked! +" + PACK_CREDITS_GRANTED + " Voice Credits ready!", false);
+              setMsg(elAcctStatus, "🎉 Payment confirmed! +" + grantedNow + " Shared Voice Credits ready!", false);
             }
           } catch (_e) {}
         })();
@@ -34759,10 +34906,30 @@
             return;
           }
           try {
-            recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (typeof stopOrbieSpeech === "function") stopOrbieSpeech();
+            if (typeof stopOrbieVoiceCommandEar === "function") stopOrbieVoiceCommandEar(true);
+            try {
+              if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") {
+                try { navigator.audioSession.type = "play-and-record"; } catch (_as0) { navigator.audioSession.type = "auto"; }
+              }
+            } catch (_as1) {}
+            try {
+              recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (firstErr) {
+              const fn = String((firstErr && firstErr.name) || "");
+              if (fn === "NotAllowedError" || fn === "PermissionDeniedError" || fn === "SecurityError") throw firstErr;
+              await new Promise(function (r) { setTimeout(r, 140); });
+              recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            }
             recChunks = [];
-            const mime = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
-            mediaRec = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
+            const mime = (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported("audio/mp4"))
+              ? "audio/mp4"
+              : ((MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported("audio/webm")) ? "audio/webm" : "");
+            try {
+              mediaRec = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
+            } catch (_mrOpt) {
+              mediaRec = new MediaRecorder(recStream);
+            }
             mediaRec.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
             mediaRec.onstop = function () {
               stagedVoiceBlob = new Blob(recChunks, { type: (mediaRec && mediaRec.mimeType) || mime || "audio/mp4" });
@@ -34772,14 +34939,23 @@
             };
             recSec = 0;
             elCloneRecBtn.textContent = "⏹ Stop (0s)";
-            mediaRec.start(250);
+            try { mediaRec.start(400); } catch (_stE) { mediaRec.start(); }
             recTimer = setInterval(function () {
               recSec++;
               elCloneRecBtn.textContent = "⏹ Stop (" + recSec + "s)";
               if (recSec >= 28) stopVoiceRecStream();
             }, 1000);
           } catch (_e) {
-            setMsg(elCloneStatus, "Mic permission blocked — allow microphone or tap Upload Audio.", true);
+            if (recStream) {
+              try { recStream.getTracks().forEach(function (t) { t.stop(); }); } catch (_cE) {}
+              recStream = null;
+            }
+            const en = String((_e && _e.name) || "");
+            if (en === "NotAllowedError" || en === "PermissionDeniedError" || en === "SecurityError") {
+              setMsg(elCloneStatus, "Microphone blocked in Safari Settings — allow Microphone or tap Upload Audio.", true);
+            } else {
+              setMsg(elCloneStatus, "Microphone was busy switching from speaker — tap Record 20s once more, or tap Upload Audio.", true);
+            }
           }
         });
 
@@ -34904,6 +35080,9 @@
           }
         });
 
+        window.addEventListener("pr:bearAssetReady", function () {
+          try { applyActiveCompanionToRooms(); renderStudioUI(); } catch (_e) {}
+        });
         // Initial apply & cloud pull when Grown-Ups opens
         applyActiveCompanionToRooms();
         renderStudioUI();
@@ -35757,7 +35936,9 @@
       var setHtml = function (id, val) { var el = document.getElementById(id); if (el) el.innerHTML = val; };
       setSrc("foxHostAvatar", PORTRAIT_FOX_B64);
       setSrc("rabbitHostAvatar", PORTRAIT_RABBIT_B64);
-      setSrc("bearHostAvatar", PORTRAIT_BEAR_B64);
+      window.__PR_PORTRAIT_BEAR_B64__ = PORTRAIT_BEAR_B64;
+        setSrc("bearHostAvatar", PORTRAIT_BEAR_B64);
+        try { window.dispatchEvent(new CustomEvent("pr:bearAssetReady")); } catch (_be) {}
       setHtml("frModeOrbieBtn", UI_SVGS.speaker);
       setHtml("frModeSelfBtn", UI_SVGS.bookOpen);
       setHtml("frTabAllBtn", UI_SVGS.bookStack + "<span>120</span>");
@@ -45492,7 +45673,7 @@
               window.location.reload();
             });
           }
-          navigator.serviceWorker.register("./sw.js?v=68", { updateViaCache: "none" }).then(function (reg) {
+          navigator.serviceWorker.register("./sw.js?v=69", { updateViaCache: "none" }).then(function (reg) {
             try { reg.update(); } catch (_u) {}
           }).catch(function () {});
         }
@@ -45637,5 +45818,165 @@
   // immediately stopping tracks while idle on the Rug; showPrPermModal("mic" | "cam") only opens if permission was denied/missing when needed!
 })();
 </script>
+
+<script id="prV69WavPromptAndMeetJosh">
+(function () {
+  "use strict";
+
+  // 1. 16kHz Mono 16-bit PCM WAV Encoder for /api/kids/stt Whisper
+  window.__prEncodeBlobToWav16k = async function (blob) {
+    if (!blob || blob.size < 200) return null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!AC || !OAC) return null;
+    const ab = await blob.arrayBuffer();
+    const tmpAc = new AC();
+    let decoded = null;
+    try {
+      decoded = await tmpAc.decodeAudioData(ab.slice(0));
+    } finally {
+      try { tmpAc.close(); } catch (_c) {}
+    }
+    if (!decoded || !decoded.duration || decoded.duration < 0.12) return null;
+    const targetRate = 16000;
+    const frameCount = Math.max(1600, Math.min(targetRate * 15, Math.ceil(decoded.duration * targetRate)));
+    const off = new OAC(1, frameCount, targetRate);
+    const src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start(0);
+    const rendered = await off.startRendering();
+    const ch = rendered.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < ch.length; i++) {
+      const a = Math.abs(ch[i]);
+      if (a > peak) peak = a;
+    }
+    const gain = (peak > 0.008 && peak < 0.45) ? Math.min(3.2, 0.72 / peak) : 1.0;
+
+    const wavBuf = new ArrayBuffer(44 + ch.length * 2);
+    const view = new DataView(wavBuf);
+    const writeStr = function (o, s) { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + ch.length * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, ch.length * 2, true);
+    let offB = 44;
+    for (let i = 0; i < ch.length; i++) {
+      const s = Math.max(-1, Math.min(1, ch[i] * gain));
+      view.setInt16(offB, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      offB += 2;
+    }
+    return new Blob([wavBuf], { type: "audio/wav" });
+  };
+
+  // 2. Pre-cached WebAudio AudioBuffer for Orbie's "What do you need?" (play-and-record safe!)
+  let prPromptBytes = null;
+  let prPromptAudioBuf = null;
+  let prPromptCtx = null;
+  let prActiveSrc = null;
+
+  async function prefetchPrPromptBytes() {
+    if (prPromptBytes) return prPromptBytes;
+    const urls = ["https://kidsdesk.alongwithyou.app/api/tts", "https://alongwithyou.app/api/tts"];
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        const r = await fetch(urls[i], {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: "What do you need?", voiceId: "KCQ1wApH6YWfIiTbVTjf" })
+        });
+        if (r && r.ok) {
+          const ab = await r.arrayBuffer();
+          if (ab && ab.byteLength > 300) {
+            prPromptBytes = ab;
+            return ab;
+          }
+        }
+      } catch (_e) {}
+    }
+    return null;
+  }
+  setTimeout(prefetchPrPromptBytes, 1000);
+
+  window.__prPlayWhatDoYouNeedWebAudio = async function (onDone) {
+    let done = false;
+    const finish = function () { if (!done) { done = true; if (typeof onDone === "function") onDone(); } };
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { finish(); return; }
+      if (!prPromptCtx) prPromptCtx = new AC();
+      if (prPromptCtx.state === "suspended" || prPromptCtx.state === "interrupted") {
+        try { await prPromptCtx.resume(); } catch (_r) {}
+      }
+      if (prActiveSrc) {
+        try { prActiveSrc.stop(); } catch (_s) {}
+        prActiveSrc = null;
+      }
+      if (!prPromptAudioBuf) {
+        const bytes = await prefetchPrPromptBytes();
+        if (bytes) {
+          prPromptAudioBuf = await prPromptCtx.decodeAudioData(bytes.slice(0)).catch(function () { return null; });
+        }
+      }
+      if (!prPromptAudioBuf) { finish(); return; }
+      const src = prPromptCtx.createBufferSource();
+      src.buffer = prPromptAudioBuf;
+      src.connect(prPromptCtx.destination);
+      prActiveSrc = src;
+      src.onended = function () {
+        if (prActiveSrc === src) prActiveSrc = null;
+        finish();
+      };
+      src.start(0);
+    } catch (_e) {
+      finish();
+    }
+  };
+
+  // 3. Meet Josh & Custom Work Modal inside playRug Grown-Ups
+  function openPlayRugMeetJoshModal() {
+    const toysModal = document.getElementById("allToysModal");
+    if (toysModal) toysModal.classList.add("hidden");
+    let m = document.getElementById("prMeetJoshModal");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "prMeetJoshModal";
+      m.style.cssText = "position:fixed;inset:0;z-index:999999;background:#fcf6e8;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);";
+      m.innerHTML =
+        '<iframe id="prMeetJoshFrame" title="Meet Josh — Creator of playRug & kidsDesk" style="width:100%;height:100%;border:0;flex:1 1 auto;background:#fcf6e8;"></iframe>';
+      document.body.appendChild(m);
+    }
+    m.style.display = "flex";
+    const fr = document.getElementById("prMeetJoshFrame");
+    if (fr && !fr.getAttribute("data-loaded")) {
+      fr.src = "https://kidsdesk.alongwithyou.app/meet-josh.html?from=playrug&embed=1&v=243";
+      fr.setAttribute("data-loaded", "1");
+    }
+  }
+  function closePlayRugMeetJoshModal() {
+    const m = document.getElementById("prMeetJoshModal");
+    if (m) m.style.display = "none";
+  }
+  const mjBtn = document.getElementById("drawerMeetJoshBtn");
+  if (mjBtn) mjBtn.addEventListener("click", openPlayRugMeetJoshModal);
+  window.addEventListener("message", function (ev) {
+    const d = ev && ev.data;
+    if (d && (d.type === "playRug:closeMeetJosh" || d.type === "kidsDesk:closeMeetJosh")) {
+      closePlayRugMeetJoshModal();
+    }
+  });
+})();
+</script>
+
 </body>
 </html>

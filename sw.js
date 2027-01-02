@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v68-clean-orbie-mic-and-loudspeaker";
+const CACHE_NAME = "playrug-pwa-v69-payments-parent-tools-orbie";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
