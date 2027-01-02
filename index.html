@@ -52,6 +52,7 @@
         }
         if (req.audio) {
           window.__prLastMicDenied = false;
+          window.__prSessionMicVerified = true;
           syncPerm("microphone", "granted");
         }
         if (req.video) {
@@ -7833,7 +7834,8 @@
         let sendBlob = blob;
         let sendMime = mimeType || "audio/mp4";
         if (typeof window.__prEncodeBlobToWav16k === "function") {
-          const wav = await window.__prEncodeBlobToWav16k(blob).catch(function () { return null; });
+          const trimSec = Number(blob && blob.__prTrimLeadSec) || 0;
+          const wav = await window.__prEncodeBlobToWav16k(blob, trimSec).catch(function () { return null; });
           if (wav && wav.size > 460) {
             sendBlob = wav;
             sendMime = "audio/wav";
@@ -7954,15 +7956,29 @@
       }
       window.__prStopOrbieVoiceCommandEar = stopOrbieVoiceCommandEar;
 
-      function dispatchOrbieSpokenCommand(rawTranscript) {
-        let cleaned = String(rawTranscript || "").replace(/\s+/g, " ").trim();
-        if (!cleaned) return false;
-        if (window.__prPromptSpeakingUntil && performance.now() < window.__prPromptSpeakingUntil) {
-          cleaned = cleaned.replace(/^(?:what do you need|do you need)[.!?\s,]*/i, "").trim();
-          if (!cleaned) return false;
+      function stripLivePlayRugPromptEcho(rawText) {
+        let t = String(rawText || "").replace(/\s+/g, " ").trim();
+        if (!t) return "";
+        const now = performance.now();
+        const promptRecent = Boolean(
+          (window.__prPromptSpeakingUntil && now < window.__prPromptSpeakingUntil + 1800) ||
+          (window.__prPromptEndedPerf && (now - window.__prPromptEndedPerf) < 2600)
+        );
+        if (promptRecent) {
+          const norm = t.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+          if (/^(?:what|what do|what do you|what do you need|do you need)$/.test(norm)) {
+            return "";
+          }
+          t = t.replace(/^(?:what\s+do\s+you\s+need|do\s+you\s+need)[.!?\s,]*/i, "").trim();
         }
+        return t;
+      }
+
+      function dispatchOrbieSpokenCommand(rawTranscript) {
+        let cleaned = stripLivePlayRugPromptEcho(rawTranscript);
+        if (!cleaned) return false;
         const lower = cleaned.toLowerCase().replace(/[^a-z0-9\s']/g, " ").replace(/\s+/g, " ").trim();
-        if (!lower || /^(?:what do you need|do you need)$/.test(lower)) return false;
+        if (!lower || /^(?:what|what do|what do you|what do you need|do you need)$/.test(lower)) return false;
 
         // Shut down mic & switch iOS AVAudioSession back to Playback loudspeaker BEFORE playing/speaking response!
         stopOrbieVoiceCommandEar(false);
@@ -8008,6 +8024,9 @@
             try { stream.getTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_s) {}
             return;
           }
+          window.__prSessionMicVerified = true;
+          if (typeof window.__prFirePendingWhatDoYouNeed === "function") window.__prFirePendingWhatDoYouNeed();
+          const recStartedPerf = performance.now();
           serverSttStream = stream;
           const mime = MediaRecorder.isTypeSupported("audio/mp4")
             ? "audio/mp4"
@@ -8032,6 +8051,10 @@
             puppet.listening = false;
             window.__prRecoverSpeakerAfterSpeechRec();
             const blob = new Blob(chunks, { type: actualMime });
+            if (window.__prPromptEndedPerf && window.__prPromptEndedPerf > recStartedPerf) {
+              const pSpan = (window.__prPromptEndedPerf - recStartedPerf) / 1000;
+              if (pSpan > 0.12 && pSpan < 2.5) blob.__prTrimLeadSec = Math.max(0, pSpan - 0.08);
+            }
             transcribeAudioBlobViaFamilyStt(blob, actualMime, PLAYRUG_STT_HINT).then(function (txt) {
               if (txt) dispatchOrbieSpokenCommand(txt);
             });
@@ -8126,20 +8149,32 @@
             window.__prSetSpeechRecEarActive(true);
             puppet.listening = true;
             rec.lang = "en-US";
-            rec.continuous = false;
+            rec.continuous = true;
             rec.interimResults = true;
             rec.maxAlternatives = 3;
             let srStartedOk = false;
+            const srWatchdogMs = window.__prSessionMicVerified ? 3500 : 12000;
             const srStartWatchdog = setTimeout(function () {
               if (!srStartedOk && activeSR === rec && mySessionId === orbieListenSessionId && !dispatched) {
                 activeSR = null;
                 try { rec.onend = null; rec.onerror = null; rec.abort(); } catch (_ab) {}
                 startOrbieServerSttFallback(mySessionId);
               }
-            }, 3500);
+            }, srWatchdogMs);
             rec.onstart = function () {
               srStartedOk = true;
+              window.__prSessionMicVerified = true;
               clearTimeout(srStartWatchdog);
+              if (typeof window.__prFirePendingWhatDoYouNeed === "function") window.__prFirePendingWhatDoYouNeed();
+              if (orbieListenCloseTimer) clearTimeout(orbieListenCloseTimer);
+              orbieListenCloseTimer = setTimeout(function () {
+                if (mySessionId !== orbieListenSessionId || dispatched) return;
+                if (latestTranscript && dispatchOrbieSpokenCommand(latestTranscript)) {
+                  dispatched = true;
+                } else {
+                  stopOrbieVoiceCommandEar(false);
+                }
+              }, 7200);
             };
 
             rec.onresult = function (ev) {
@@ -8149,14 +8184,15 @@
               for (let i = 0; i < ev.results.length; i++) {
                 const res = ev.results[i];
                 for (let a = 0; a < res.length; a++) {
-                  const t = String((res[a] && res[a].transcript) || "").trim();
+                  const t = stripLivePlayRugPromptEcho((res[a] && res[a].transcript) || "");
                   if (!t) continue;
                   if (window.__PR_SECRET_SONG__ && typeof window.__PR_SECRET_SONG__.parseSecretSongUnlock === "function") {
                     const pSec = window.__PR_SECRET_SONG__.parseSecretSongUnlock(t);
                     if (pSec && pSec.unlock && (res.isFinal || !pSec.songName)) {
-                      dispatched = true;
-                      dispatchOrbieSpokenCommand(t);
-                      return;
+                      if (dispatchOrbieSpokenCommand(t)) {
+                        dispatched = true;
+                        return;
+                      }
                     }
                   }
                   if (a === 0) {
@@ -8165,20 +8201,24 @@
                   }
                 }
               }
-              if (bestFinal) {
-                dispatched = true;
-                dispatchOrbieSpokenCommand(bestFinal);
-                return;
+              const combinedFinal = stripLivePlayRugPromptEcho(bestFinal);
+              if (combinedFinal) {
+                if (dispatchOrbieSpokenCommand(combinedFinal)) {
+                  dispatched = true;
+                  return;
+                }
               }
-              if (bestInterim) {
-                latestTranscript = bestInterim;
+              const combinedInterim = stripLivePlayRugPromptEcho(bestInterim);
+              if (combinedInterim) {
+                latestTranscript = combinedInterim;
                 if (orbieInterimSettleTimer) clearTimeout(orbieInterimSettleTimer);
                 orbieInterimSettleTimer = setTimeout(function () {
                   if (mySessionId === orbieListenSessionId && !dispatched && latestTranscript) {
-                    dispatched = true;
-                    dispatchOrbieSpokenCommand(latestTranscript);
+                    if (dispatchOrbieSpokenCommand(latestTranscript)) {
+                      dispatched = true;
+                    }
                   }
-                }, 620);
+                }, 680);
               }
             };
 
@@ -8203,9 +8243,8 @@
             rec.onend = function () {
               if (activeSR === rec) activeSR = null;
               if (mySessionId !== orbieListenSessionId || dispatched) return;
-              if (latestTranscript) {
+              if (latestTranscript && dispatchOrbieSpokenCommand(latestTranscript)) {
                 dispatched = true;
-                dispatchOrbieSpokenCommand(latestTranscript);
                 return;
               }
               if (!retriedOnce && (performance.now() - startedAt < 1350) && !(typeof document !== "undefined" && document.hidden)) {
@@ -8226,13 +8265,12 @@
         launchNativeRec();
         orbieListenCloseTimer = setTimeout(function () {
           if (mySessionId !== orbieListenSessionId || dispatched) return;
-          if (latestTranscript) {
+          if (latestTranscript && dispatchOrbieSpokenCommand(latestTranscript)) {
             dispatched = true;
-            dispatchOrbieSpokenCommand(latestTranscript);
           } else {
             stopOrbieVoiceCommandEar(false);
           }
-        }, 6400);
+        }, window.__prSessionMicVerified ? 7200 : 15000);
       }
 
       function toggleOrbieTap() {
@@ -8259,14 +8297,24 @@
         window.__prMarkMicStarting(1600);
         window.__prSetSpeechRecEarActive(true);
         ensureWebAudioGraphOnly();
-        window.__prPromptSpeakingUntil = performance.now() + 1450;
-        if (typeof window.__prPlayWhatDoYouNeedWebAudio === "function") {
-          window.__prPlayWhatDoYouNeedWebAudio(function () {
-            window.__prPromptSpeakingUntil = performance.now() + 180;
-          });
-        } else {
-          playMarimba(5, 0, 0.16);
-          playMarimba(7, 0.065, 0.16);
+        let prPromptFired = false;
+        window.__prFirePendingWhatDoYouNeed = function () {
+          if (prPromptFired) return;
+          prPromptFired = true;
+          window.__prPromptSpeakingUntil = performance.now() + 1450;
+          if (typeof window.__prPlayWhatDoYouNeedWebAudio === "function") {
+            window.__prPlayWhatDoYouNeedWebAudio(function () {
+              const nowEnd = performance.now();
+              window.__prPromptEndedPerf = nowEnd;
+              window.__prPromptSpeakingUntil = nowEnd + 160;
+            });
+          } else {
+            playMarimba(5, 0, 0.16);
+            playMarimba(7, 0.065, 0.16);
+          }
+        };
+        if (window.__prSessionMicVerified) {
+          window.__prFirePendingWhatDoYouNeed();
         }
         showOrbieAacBar();
         startOrbieVoiceCommandEar();
@@ -9082,7 +9130,7 @@
                 ensureMicSensor(false);
               });
             } else if (toggleIfActive) {
-              showOrbieSubtitle("Allow Microphone in Safari Website Settings (or use the Puff / Tap pad)!", 3000);
+              showOrbieSubtitle("Use the Puff / Tap pad below to play!", 2400);
             }
             return false;
           } finally {
@@ -33123,17 +33171,52 @@
             showStatusNote("🎤 Say any song title or artist...", false);
             rec.lang = "en-US";
             rec.continuous = false;
-            rec.interimResults = false;
+            rec.interimResults = true;
             rec.maxAlternatives = 2;
+            var askStarted = false;
+            var askDispatched = false;
+            var askLatest = "";
+            var askSettleT = null;
+            var askWatchdog = setTimeout(function () {
+              if (!askStarted && S.askRec === rec && !askDispatched) {
+                stopAskVoiceMic();
+                startAskVoiceServerSttFallback();
+              }
+            }, window.__prSessionMicVerified ? 3500 : 12000);
+            rec.onstart = function () {
+              askStarted = true;
+              window.__prSessionMicVerified = true;
+              clearTimeout(askWatchdog);
+            };
             rec.onresult = function (ev) {
-              const spoken = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript) || "";
-              stopAskVoiceMic();
-              handleRecognizedSecretSongQuery(spoken);
+              if (askDispatched || !ev.results || !ev.results.length) return;
+              var row = ev.results[ev.results.length - 1];
+              var spoken = String((row && row[0] && row[0].transcript) || "").trim();
+              if (!spoken) return;
+              askLatest = spoken;
+              if (row.isFinal) {
+                askDispatched = true;
+                clearTimeout(askSettleT);
+                stopAskVoiceMic();
+                handleRecognizedSecretSongQuery(spoken);
+              } else {
+                clearTimeout(askSettleT);
+                askSettleT = setTimeout(function () {
+                  if (!askDispatched && S.askRec === rec && askLatest) {
+                    askDispatched = true;
+                    stopAskVoiceMic();
+                    handleRecognizedSecretSongQuery(askLatest);
+                  }
+                }, 700);
+              }
             };
             rec.onerror = function (ev) {
+              clearTimeout(askWatchdog);
+              clearTimeout(askSettleT);
+              if (askDispatched) return;
               var errCode = String((ev && ev.error) || "").toLowerCase();
               stopAskVoiceMic();
-              if (errCode === "service-not-allowed" || errCode === "language-not-supported") {
+              if (errCode === "service-not-allowed" || errCode === "language-not-supported" || errCode === "not-allowed" || errCode === "audio-capture" || errCode === "network") {
                 startAskVoiceServerSttFallback();
                 return;
               }
@@ -34349,7 +34432,7 @@
 
           elBuy599Btn.textContent = creator
             ? "+50 Creator Test Credits"
-            : ("✨ Unlock Voice & Teddy Pack — " + PACK_PRICE_LABEL + " (+" + PACK_CREDITS_GRANTED + " Voice Credits)");
+            : ("✨ " + PACK_CREDITS_GRANTED + " Credits — " + PACK_PRICE_LABEL);
 
           const activeComp = getActiveCompanion();
           elActivePlush.textContent = "Active: " + (activeComp ? activeComp.name : "Honey Teddy");
@@ -34537,6 +34620,10 @@
               } catch (_o) {}
               window.location.href = data.checkoutUrl;
               return;
+            }
+            if (data && data.suggestCreditPack899 && b899) {
+              b899.style.boxShadow = "0 0 0 3px #f59e0b, 0 4px 12px rgba(5,150,105,0.4)";
+              try { b899.focus(); } catch (_f) {}
             }
             setMsg(elAcctStatus, data.error || "Checkout temporarily resting — tap 600 Credits ($8.99) or use a Gift Code.", true);
           } catch (_e) {
@@ -45668,12 +45755,12 @@
           var hadOldPrSw = Boolean(navigator.serviceWorker.controller && String(navigator.serviceWorker.controller.scriptURL || "").indexOf("v=68") === -1);
           if (hadOldPrSw && sessionStorage.getItem("pr_sw_reloaded_v68") !== "1") {
             navigator.serviceWorker.addEventListener("controllerchange", function () {
-              if (sessionStorage.getItem("pr_sw_reloaded_v68") === "1") return;
-              sessionStorage.setItem("pr_sw_reloaded_v68", "1");
+              if (sessionStorage.getItem("pr_sw_reloaded_v72") === "1") return;
+              sessionStorage.setItem("pr_sw_reloaded_v72", "1");
               window.location.reload();
             });
           }
-          navigator.serviceWorker.register("./sw.js?v=69", { updateViaCache: "none" }).then(function (reg) {
+          navigator.serviceWorker.register("./sw.js?v=72", { updateViaCache: "none" }).then(function (reg) {
             try { reg.update(); } catch (_u) {}
           }).catch(function () {});
         }
@@ -45681,10 +45768,134 @@
     })();
   </script>
 
-<script src="https://launch.cryptobotman.workers.dev/beacon.js" data-app="playrug" defer></script>
+<script src="https://launch.cryptobotman.workers.dev/beacon.js" data-app="playrug" defer onload="window.__hubExternalBeaconLoaded=true"></script>
 <script>
 (function () {
+  var APP = "playrug";
   var HUB = "https://launch.cryptobotman.workers.dev";
+  var VID_KEY = "hub_vid_v1";
+  var SID_KEY = "hub_sid_" + APP;
+  var REF_KEY = "hub_active_ref_" + APP;
+  var params = new URLSearchParams(location.search || "");
+  var isVideoStudio = params.get("videostudio") === "1";
+  var incomingCreator = (params.get("hub_creator") || "").trim();
+  var incomingView = (params.get("hub_view") || "").trim();
+  var inLaunchFrame = false;
+  try {
+    inLaunchFrame = Boolean(window.parent && window.parent !== window && (incomingCreator || incomingView || isVideoStudio || window.__HUB_FORCED_FRAME__));
+  } catch (_e0) {}
+
+  function makeId(pfx) {
+    var s = pfx + "_";
+    try {
+      var a = new Uint8Array(6);
+      crypto.getRandomValues(a);
+      for (var i = 0; i < a.length; i++) s += a[i].toString(16).padStart(2, "0");
+      return s;
+    } catch (_e1) {
+      return s + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    }
+  }
+
+  var vid = "";
+  var sid = "";
+  var activeRef = "";
+  try {
+    vid = localStorage.getItem(VID_KEY) || "";
+    if (!vid) { vid = makeId("v"); localStorage.setItem(VID_KEY, vid); }
+    sid = sessionStorage.getItem(SID_KEY) || "";
+    if (!sid) { sid = makeId("s"); sessionStorage.setItem(SID_KEY, sid); }
+    var urlRef = (params.get("ref") || "").trim();
+    if (urlRef) {
+      activeRef = urlRef.slice(0, 48);
+      sessionStorage.setItem(REF_KEY, activeRef);
+    } else {
+      activeRef = sessionStorage.getItem(REF_KEY) || "";
+    }
+  } catch (_e2) {
+    vid = vid || makeId("v");
+    sid = sid || makeId("s");
+  }
+
+  function isExternalBeaconHandling() {
+    return Boolean(window.__HUB_VISIBILITY__ || window.__hubExternalBeaconLoaded);
+  }
+
+  function isVerifiedCreatorPreview() {
+    var vis = window.__HUB_VISIBILITY__;
+    if (vis && vis.isCreatorVerified && vis.viewMode !== "public") return true;
+    try {
+      if (incomingCreator && incomingCreator !== "0") return true;
+    } catch (_cE) {}
+    return false;
+  }
+
+  function sendHubPulse(payload) {
+    if (inLaunchFrame || isVideoStudio) return;
+    if (isVerifiedCreatorPreview()) return;
+    try {
+      var base = {
+        app: APP,
+        vid: vid,
+        sid: sid,
+        ref: activeRef,
+        href: location.pathname + location.search
+      };
+      var body = JSON.stringify(Object.assign(base, payload));
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(HUB + "/api/pulse", new Blob([body], { type: "application/json" }));
+      } else {
+        fetch(HUB + "/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: body, keepalive: true }).catch(function () {});
+      }
+    } catch (_e3) {}
+  }
+
+  var activePropNow = "";
+  var lastInteractionAt = Date.now();
+  function pulseProp(propId) {
+    if (!propId) return;
+    lastInteractionAt = Date.now();
+    activePropNow = propId;
+    sendHubPulse({ type: "touch", prop: propId });
+  }
+
+  // Fallback visitor & dwell counter when Safari/Brave/ad-blockers block external beacon.js by filename!
+  var fallbackStarted = false;
+  setTimeout(function () {
+    if (isExternalBeaconHandling() || fallbackStarted || inLaunchFrame || isVideoStudio) return;
+    fallbackStarted = true;
+    sendHubPulse({ type: "visit", prop: activePropNow || undefined });
+    var pendingSec = 0;
+    var pendingProp = {};
+    function flushFallbackHeartbeat() {
+      if (isExternalBeaconHandling()) return;
+      var hasP = Object.keys(pendingProp).length > 0;
+      if (pendingSec <= 0 && !hasP) return;
+      var pl = { type: "heartbeat", deltaSec: pendingSec, propDeltaSec: pendingProp };
+      pendingSec = 0;
+      pendingProp = {};
+      sendHubPulse(pl);
+    }
+    ["pointerdown", "keydown", "scroll", "touchmove"].forEach(function (evName) {
+      window.addEventListener(evName, function () { lastInteractionAt = Date.now(); }, { passive: true });
+    });
+    var ticks = 0;
+    setInterval(function () {
+      if (isExternalBeaconHandling()) return;
+      if (document.visibilityState === "hidden") return;
+      if ((Date.now() - lastInteractionAt) > 180000) return;
+      pendingSec += 1;
+      if (activePropNow) pendingProp[activePropNow] = (pendingProp[activePropNow] || 0) + 1;
+      ticks += 1;
+      if (ticks % 20 === 0) flushFallbackHeartbeat();
+    }, 1000);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") flushFallbackHeartbeat();
+      else lastInteractionAt = Date.now();
+    });
+    window.addEventListener("pagehide", flushFallbackHeartbeat);
+  }, 2200);
+
   function mapPlayRugProp(gameId, propId) {
     var g = (gameId || "").toLowerCase();
     var p = (propId || "").toLowerCase();
@@ -45699,123 +45910,17 @@
     return p || g || "rug_prop";
   }
   window.addEventListener("hub:playrug_touch", function (ev) {
-    try {
-      var d = (ev && ev.detail) || {};
-      var key = mapPlayRugProp(d.gameId, d.propId);
-      var body = JSON.stringify({ app: "playrug", type: "touch", prop: key, href: location.pathname + location.search });
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon(HUB + "/api/pulse", new Blob([body], { type: "application/json" }));
-      } else {
-        fetch(HUB + "/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: body, keepalive: true }).catch(function () {});
-      }
-    } catch (_e) {}
+    var d = (ev && ev.detail) || {};
+    pulseProp(mapPlayRugProp(d.gameId, d.propId));
   });
 })();
 </script>
-<script id="prV64OneTimeAndSmartPermModal">
+<script id="prV70ZeroCustomPermModals">
 (function () {
   "use strict";
-  var modalEl = null;
-  var pendingCb = null;
-
-  function ensurePrPermModal() {
-    if (modalEl) return modalEl;
-    modalEl = document.createElement("div");
-    modalEl.id = "prOneTimePermModal";
-    modalEl.style.cssText = "position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(24,18,12,0.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);";
-    document.body.appendChild(modalEl);
-    return modalEl;
-  }
-
-  function showPrPermModal(mode, onGrantedCb) {
-    // mode: "startup" | "mic" | "cam"
-    pendingCb = typeof onGrantedCb === "function" ? onGrantedCb : null;
-    var el = ensurePrPermModal();
-    var isCam = (mode === "cam");
-    var isStartup = (mode === "startup");
-    var permState = (window.__prPermStates && window.__prPermStates[isCam ? "camera" : "microphone"]) || "unknown";
-    var hardDenied = !isStartup && (permState === "denied" || (isCam ? window.__prLastCamDenied : window.__prLastMicDenied));
-
-    var icon = isCam ? "\uD83D\uDCF7" : "\uD83C\uDFA4";
-    var labelName = isCam ? "Camera" : "Microphone";
-    var titleTxt = isStartup
-      ? "One-Time Sound & Voice Setup"
-      : (hardDenied ? (labelName + " Is Turned Off in Safari") : ("playRug Needs " + labelName + " Permission"));
-    var bodyHtml = isStartup
-      ? "Tap <strong>Allow &amp; Play</strong> once to turn on sound and microphone for blow/clap voice games. You won't be asked again! <em>(Camera games only ask if you open a movement game.)</em>"
-      : (hardDenied
-          ? "To use " + labelName.toLowerCase() + " controls here, tap <strong>aA</strong> (or Page Menu) in Safari's address bar &rarr; <strong>Website Settings</strong> &rarr; set <strong>" + labelName + "</strong> to <strong>Allow</strong>, then tap <strong>Try Again</strong>."
-          : (labelName + " permission isn't turned on yet. Tap <strong>Allow " + labelName + "</strong> below, or play with on-screen Touch controls!"));
-    var allowTxt = isStartup ? "\uD83C\uDFA4 Allow & Play" : (hardDenied ? (icon + " Try Again") : (icon + " Allow " + labelName));
-    var skipTxt = isStartup ? "Play with Touch Only" : "Use Touch Controls";
-
-    el.innerHTML =
-      '<div style="width:min(420px,93vw);background:linear-gradient(180deg,#fffef9 0%,#f5e6c8 100%);border:3.5px solid #2d6a4f;border-radius:24px;padding:18px 20px;box-shadow:0 20px 48px rgba(0,0,0,0.42);color:#231507;text-align:center;font-family:inherit;">' +
-        '<div style="font-size:32px;line-height:1;margin-bottom:8px;">' + icon + '</div>' +
-        '<h3 style="margin:0 0 8px;font-size:19px;font-weight:900;color:#1b4332;">' + titleTxt + '</h3>' +
-        '<p style="margin:0 0 15px;font-size:14px;line-height:1.46;color:#3d2812;font-weight:600;">' + bodyHtml + '</p>' +
-        '<div id="prPermErrBox" style="display:none;margin:0 0 10px;padding:7px 10px;border-radius:10px;background:#fef3c7;border:1.5px solid #d97706;font-size:12.6px;font-weight:800;color:#78350f;"></div>' +
-        '<div style="display:flex;flex-direction:column;gap:8px;">' +
-          '<button type="button" id="prPermAllowBtn" style="width:100%;padding:12px 16px;border-radius:999px;border:2px solid #1b4332;background:linear-gradient(180deg,#22c55e 0%,#15803d 100%);color:#fff;font-size:15.5px;font-weight:900;cursor:pointer;box-shadow:0 3px 0 #1b4332;">' + allowTxt + '</button>' +
-          '<button type="button" id="prPermSkipBtn" style="width:100%;padding:9px 14px;border-radius:999px;border:1.8px solid #8a5a2b;background:#fff8eb;color:#4a2e10;font-size:13.5px;font-weight:800;cursor:pointer;">' + skipTxt + '</button>' +
-        '</div>' +
-      '</div>';
-
-    el.style.display = "flex";
-
-    el.querySelector("#prPermAllowBtn").addEventListener("click", function (ev) {
-      ev.stopPropagation();
-      try { localStorage.setItem("pr_startup_perm_asked_v1", "1"); } catch (_s0) {}
-      if (isCam) {
-        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") return;
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "user" } }, audio: false }).then(function (st) {
-          try { st.getTracks().forEach(function (t) { t.enabled = false; t.stop(); }); } catch (_t) {}
-          try { localStorage.setItem("pr_cam_perm_granted_v1", "1"); } catch (_c1) {}
-          window.__prLastCamDenied = false;
-          el.style.display = "none";
-          var cb = pendingCb; pendingCb = null;
-          if (cb) cb(true);
-        }).catch(function () {
-          var eb = el.querySelector("#prPermErrBox");
-          if (eb) {
-            eb.style.display = "block";
-            eb.innerHTML = "Safari still has Camera blocked. Tap <strong>aA &rarr; Website Settings &rarr; Camera &rarr; Allow</strong>, then tap Try Again!";
-          }
-        });
-      } else {
-        if (window.__playRugApp && typeof window.__playRugApp.requestAllPlayRugPermissionsOnce === "function") {
-          window.__playRugApp.requestAllPlayRugPermissionsOnce(true, false).then(function (ok) {
-            if (ok) {
-              el.style.display = "none";
-              var cb = pendingCb; pendingCb = null;
-              if (cb) cb(true);
-            } else {
-              var eb = el.querySelector("#prPermErrBox");
-              if (eb) {
-                eb.style.display = "block";
-                eb.innerHTML = "Safari still has Microphone blocked. Tap <strong>aA &rarr; Website Settings &rarr; Microphone &rarr; Allow</strong>, then tap Try Again!";
-              }
-            }
-          });
-        }
-      }
-    });
-
-    el.querySelector("#prPermSkipBtn").addEventListener("click", function (ev) {
-      ev.stopPropagation();
-      try { localStorage.setItem("pr_startup_perm_asked_v1", "1"); } catch (_s1) {}
-      el.style.display = "none";
-      pendingCb = null;
-    });
-  }
-
-  window.__prShowPermissionNeededModal = function (kind, retryCb) {
-    showPrPermModal(kind === "cam" ? "cam" : "mic", retryCb);
-  };
-
-  // Keep playRug's 3D toddler nursery 100% wordless on load (and clean in videostudio=1)!
-  // The user's first tap on the rug calls handleTrustedGesturePermissions() -> native one-time audio-only prompt (pr_startup_perm_asked_v1 = "1"),
-  // immediately stopping tracks while idle on the Rug; showPrPermModal("mic" | "cam") only opens if permission was denied/missing when needed!
+  // v70 Normal-App Native Permission Policy:
+  // Never block customers with custom permission modals or Website Settings cards; touch/puff/tilt controls always work seamlessly!
+  window.__prShowPermissionNeededModal = null;
 })();
 </script>
 
@@ -45823,8 +45928,8 @@
 (function () {
   "use strict";
 
-  // 1. 16kHz Mono 16-bit PCM WAV Encoder for /api/kids/stt Whisper
-  window.__prEncodeBlobToWav16k = async function (blob) {
+  // 1. 16kHz Mono 16-bit PCM WAV Encoder (with lead-prompt speaker echo trimming) for /api/kids/stt Whisper
+  window.__prEncodeBlobToWav16k = async function (blob, trimLeadSec) {
     if (!blob || blob.size < 200) return null;
     const AC = window.AudioContext || window.webkitAudioContext;
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -45838,13 +45943,17 @@
       try { tmpAc.close(); } catch (_c) {}
     }
     if (!decoded || !decoded.duration || decoded.duration < 0.12) return null;
+    const safeTrim = (typeof trimLeadSec === "number" && trimLeadSec > 0 && (decoded.duration - trimLeadSec) >= 0.28)
+      ? trimLeadSec
+      : 0;
+    const remDur = Math.max(0.12, decoded.duration - safeTrim);
     const targetRate = 16000;
-    const frameCount = Math.max(1600, Math.min(targetRate * 15, Math.ceil(decoded.duration * targetRate)));
+    const frameCount = Math.max(1600, Math.min(targetRate * 15, Math.ceil(remDur * targetRate)));
     const off = new OAC(1, frameCount, targetRate);
     const src = off.createBufferSource();
     src.buffer = decoded;
     src.connect(off.destination);
-    src.start(0);
+    src.start(0, safeTrim);
     const rendered = await off.startRendering();
     const ch = rendered.getChannelData(0);
     let peak = 0;
@@ -45929,6 +46038,7 @@
         }
       }
       if (!prPromptAudioBuf) { finish(); return; }
+      window.__prPromptSpeakingUntil = performance.now() + Math.round((prPromptAudioBuf.duration || 0.85) * 1000) + 180;
       const src = prPromptCtx.createBufferSource();
       src.buffer = prPromptAudioBuf;
       src.connect(prPromptCtx.destination);
@@ -45959,7 +46069,7 @@
     m.style.display = "flex";
     const fr = document.getElementById("prMeetJoshFrame");
     if (fr && !fr.getAttribute("data-loaded")) {
-      fr.src = "https://kidsdesk.alongwithyou.app/meet-josh.html?from=playrug&embed=1&v=243";
+      fr.src = "https://kidsdesk.alongwithyou.app/meet-josh.html?from=playrug&embed=1&v=246";
       fr.setAttribute("data-loaded", "1");
     }
   }

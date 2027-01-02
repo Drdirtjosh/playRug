@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v69-payments-parent-tools-orbie";
+const CACHE_NAME = "playrug-pwa-v72-back-to-front-verified";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
