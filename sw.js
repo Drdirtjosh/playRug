@@ -1,4 +1,4 @@
-const CACHE_NAME = "playrug-pwa-v67-iphone-mic-loudspeaker-fix";
+const CACHE_NAME = "playrug-pwa-v68-clean-orbie-mic-and-loudspeaker";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

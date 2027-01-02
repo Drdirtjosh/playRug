@@ -5462,9 +5462,61 @@
         return "data:audio/wav;base64," + btoa(bin);
       }
 
+      window.__prIsOrbieOrMicTapEvent = function (ev) {
+        try {
+          if (!ev) return false;
+          const t = ev.target;
+          if (t && typeof t.closest === "function" && t.closest("#miniOrbieBtn, #micToggleBtn, #calMicPermBtn, #frReadToOrbieBtn, #frMicBtn")) {
+            return true;
+          }
+          if (t && t.id === "stageCanvas" && typeof state !== "undefined" && state && state.mode === "rug" && !state.moveMode && typeof hitTestRugItem === "function") {
+            let cx = typeof ev.clientX === "number" ? ev.clientX : -1;
+            let cy = typeof ev.clientY === "number" ? ev.clientY : -1;
+            if ((cx < 0 || cy < 0) && ev.changedTouches && ev.changedTouches[0]) {
+              cx = ev.changedTouches[0].clientX;
+              cy = ev.changedTouches[0].clientY;
+            }
+            if (cx >= 0 && cy >= 0 && hitTestRugItem(cx, cy) === "orbie") {
+              return true;
+            }
+          }
+        } catch (_eTap) {}
+        return false;
+      };
+
+      function ensureWebAudioGraphOnly() {
+        if (!sharedAC) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            try {
+              sharedAC = new AC();
+              masterGain = sharedAC.createGain();
+              masterGain.gain.value = 2.25;
+              if (typeof sharedAC.createDynamicsCompressor === "function") {
+                const masterLimiter = sharedAC.createDynamicsCompressor();
+                masterLimiter.threshold.value = -2.6;
+                masterLimiter.knee.value = 8;
+                masterLimiter.ratio.value = 12;
+                masterLimiter.attack.value = 0.002;
+                masterLimiter.release.value = 0.12;
+                masterGain.connect(masterLimiter);
+                masterLimiter.connect(sharedAC.destination);
+              } else {
+                masterGain.connect(sharedAC.destination);
+              }
+            } catch (_eAc) {}
+          }
+        }
+        if (sharedAC && (sharedAC.state === "suspended" || sharedAC.state === "interrupted")) {
+          try { sharedAC.resume().catch(function () {}); } catch (_eRes) {}
+        }
+        window.__playRugSharedAC = sharedAC;
+      }
+
       function unlockAudioNow(ev) {
         if (typeof document !== "undefined" && document.hidden) return;
-        const micBusyNow = window.__prIsAnyMicOrEarActive();
+        const isOrbieOrMicTap = Boolean(ev && window.__prIsOrbieOrMicTapEvent && window.__prIsOrbieOrMicTapEvent(ev));
+        const micBusyNow = Boolean(window.__prIsAnyMicOrEarActive() || isOrbieOrMicTap);
         const evType = (ev && ev.type) || "";
         const isStartGesture = (evType === "pointerdown" || evType === "touchstart");
         if (isStartGesture && needsPostSpeechGestureRebuild && !micBusyNow && !isAnySpeechCurrentlyPlaying()) {
@@ -5472,8 +5524,8 @@
           rebuildSharedSpeakerContextNow();
           return;
         }
-        // CRITICAL iPhone Guard: Never touch navigator.audioSession or silentUnlockAudio during
-        // trailing touchend/pointerup/click events right after SpeechRecognition or getUserMedia starts!
+        // CRITICAL iPhone Guard: Never flip navigator.audioSession to "playback" or play silentUnlockAudio
+        // when tapping Orbie/Mic or while SpeechRecognition / getUserMedia is starting or active!
         if (micBusyNow) {
           if (typeof Sensors !== "undefined" && Sensors && Sensors.micActive && !speechRecEarActive && !(typeof puppet !== "undefined" && puppet && puppet.listening)) {
             try {
@@ -5482,10 +5534,7 @@
               }
             } catch (_eMic) {}
           }
-          if (sharedAC && sharedAC.state === "suspended") {
-            try { sharedAC.resume(); } catch (_eMicR) {}
-          }
-          window.__playRugSharedAC = sharedAC;
+          ensureWebAudioGraphOnly();
           return;
         }
         forceLoudspeakerPlaybackSessionNow(false);
@@ -8013,15 +8062,32 @@
         function launchNativeRec() {
           if (mySessionId !== orbieListenSessionId || dispatched) return;
           try {
+            try {
+              if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") {
+                try { navigator.audioSession.type = "play-and-record"; } catch (_as0) { navigator.audioSession.type = "auto"; }
+              }
+            } catch (_as1) {}
             const rec = new SR();
             activeSR = rec;
-            window.__prMarkMicStarting(550);
+            window.__prMarkMicStarting(750);
             window.__prSetSpeechRecEarActive(true);
             puppet.listening = true;
             rec.lang = "en-US";
             rec.continuous = false;
             rec.interimResults = true;
             rec.maxAlternatives = 3;
+            let srStartedOk = false;
+            const srStartWatchdog = setTimeout(function () {
+              if (!srStartedOk && activeSR === rec && mySessionId === orbieListenSessionId && !dispatched) {
+                activeSR = null;
+                try { rec.onend = null; rec.onerror = null; rec.abort(); } catch (_ab) {}
+                startOrbieServerSttFallback(mySessionId);
+              }
+            }, 3500);
+            rec.onstart = function () {
+              srStartedOk = true;
+              clearTimeout(srStartWatchdog);
+            };
 
             rec.onresult = function (ev) {
               if (mySessionId !== orbieListenSessionId || dispatched) return;
@@ -8064,9 +8130,10 @@
             };
 
             rec.onerror = function (ev) {
+              clearTimeout(srStartWatchdog);
               if (mySessionId !== orbieListenSessionId || dispatched) return;
               const code = String((ev && ev.error) || "").toLowerCase();
-              if (code === "service-not-allowed" || code === "language-not-supported") {
+              if (code === "service-not-allowed" || code === "language-not-supported" || code === "not-allowed" || code === "audio-capture" || code === "network") {
                 activeSR = null;
                 startOrbieServerSttFallback(mySessionId);
                 return;
@@ -8131,12 +8198,16 @@
           playWoodClack(0.96);
           return;
         }
-        // Stop any Orbie speech FIRST and do NOT speak "Tap a picture..." over the open microphone!
+        // Stop any Orbie speech FIRST and mark mic starting BEFORE playing the WebAudio chime
+        // so withAC() never flips AVAudioSession back to Playback or plays silentUnlockAudio!
         if (puppet.speaking) {
           stopOrbieSpeech();
         }
-        unlockAudioNow();
-        playMarimba(5, 0, 0.14);
+        window.__prMarkMicStarting(900);
+        window.__prSetSpeechRecEarActive(true);
+        ensureWebAudioGraphOnly();
+        playMarimba(5, 0, 0.16);
+        playMarimba(7, 0.065, 0.16);
         showOrbieAacBar();
         startOrbieVoiceCommandEar();
       }
@@ -31959,10 +32030,16 @@
           if (state.playInputMode !== "touch") togglePlayInputMode();
           return;
         }
+        if (/^(?:hi|hello|hey|aloha|hi\s+orbie|hey\s+orbie|hello\s+orbie|orbie|can\s+you\s+hear\s+me|do\s+you\s+hear\s+me|are\s+you\s+listening|are\s+you\s+there|testing|test|help|help\s+me|what\s+can\s+(?:i|we)\s+(?:say|do|play))$/.test(s)) {
+          speakOrbie("I hear you! Say Paint, Books, Outside, Rocket, Soup, or Bubbles—or tap any toy on the rug!");
+          return;
+        }
+        const GAME_STOP_WORDS = { the: 1, and: 1, for: 1, with: 1, can: 1, are: 1, you: 1, your: 1, our: 1, let: 1, lets: 1, one: 1, two: 1, big: 1, little: 1, play: 1, game: 1 };
+        const saidWords = new Set(s.split(/[^a-z0-9]+/).filter(Boolean));
         const allGames = Object.values(ALL_GAMES_BY_ID);
         for (let i = 0; i < allGames.length; i++) {
-          const words = allGames[i].title.toLowerCase().split(/[^a-z]+/).filter(function (w) { return w.length >= 3; });
-          if (words.some(function (w) { return s.indexOf(w) !== -1; })) {
+          const words = allGames[i].title.toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !GAME_STOP_WORDS[w]; });
+          if (words.some(function (w) { return saidWords.has(w); })) {
             openGameById(allGames[i].id);
             return;
           }
@@ -45407,7 +45484,17 @@
         TourEngine.bootOnLoad();
         startBackgroundSpriteWarmup();
         if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol)) {
-          navigator.serviceWorker.register("./sw.js").catch(function () {});
+          var hadOldPrSw = Boolean(navigator.serviceWorker.controller && String(navigator.serviceWorker.controller.scriptURL || "").indexOf("v=68") === -1);
+          if (hadOldPrSw && sessionStorage.getItem("pr_sw_reloaded_v68") !== "1") {
+            navigator.serviceWorker.addEventListener("controllerchange", function () {
+              if (sessionStorage.getItem("pr_sw_reloaded_v68") === "1") return;
+              sessionStorage.setItem("pr_sw_reloaded_v68", "1");
+              window.location.reload();
+            });
+          }
+          navigator.serviceWorker.register("./sw.js?v=68", { updateViaCache: "none" }).then(function (reg) {
+            try { reg.update(); } catch (_u) {}
+          }).catch(function () {});
         }
       };
     })();
